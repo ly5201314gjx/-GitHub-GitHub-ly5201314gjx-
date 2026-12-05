@@ -1,0 +1,16 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 默认冷启动使用深邃黑曜石底色，避免白屏闪烁 -->
+    <style name="Theme.ComposeEmptyActivity" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#06080C</item>
+    </style>
+
+    <!-- 显式浅色窗口主题：应用内「始终浅色」时 MainActivity 动态 setTheme 使用 -->
+    <style name="Theme.ComposeEmptyActivity.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F4F7FB</item>
+    </style>
+
+    <!-- 显式深色窗口主题：应用内「始终深色」时 MainActivity 动态 setTheme 使用 -->
+    <style name="Theme.ComposeEmptyActivity.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#06080C</item>
+    </style>
+</resources>

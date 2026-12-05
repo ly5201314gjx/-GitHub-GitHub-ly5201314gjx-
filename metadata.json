@@ -1,0 +1,6 @@
+{
+  "name": "析盘",
+  "description": "YunX（析盘）— 深邃黑曜石动态液态玻璃网盘链接解析与多线程高速下载终端",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
