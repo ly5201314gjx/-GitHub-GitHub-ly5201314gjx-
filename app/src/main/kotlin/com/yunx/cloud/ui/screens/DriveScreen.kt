@@ -370,17 +370,17 @@ fun DriveScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "CLOUD VAULT // 02",
-                                        style = YunXTextStyles.MicroSectionHeader,
-                                        color = palette.accentPrimary
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
                                         text = "网盘空间矩阵",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 26.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.inkPrimary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "六大云盘聚合管理 · 本地加密存储凭证",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary
                                     )
                                 }
                                 Row(
@@ -403,6 +403,11 @@ fun DriveScreen(
                                         )
                                     }
                                     val refreshInteraction = remember { MutableInteractionSource() }
+                                    val refreshRotation by animateFloatAsState(
+                                        targetValue = if (isRefreshing) 360f else 0f,
+                                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 220f),
+                                        label = "quotaRefreshSpin"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
@@ -419,8 +424,10 @@ fun DriveScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.Refresh,
                                             contentDescription = "刷新配额",
-                                            tint = palette.inkPrimary,
-                                            modifier = Modifier.size(18.dp)
+                                            tint = if (isRefreshing) palette.accentPrimary else palette.inkPrimary,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .rotate(refreshRotation)
                                         )
                                     }
                                 }

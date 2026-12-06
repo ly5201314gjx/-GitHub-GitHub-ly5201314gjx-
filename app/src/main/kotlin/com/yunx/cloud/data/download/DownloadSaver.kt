@@ -218,19 +218,20 @@ object DownloadSaver {
         fileName: String,
         relativePath: String
     ): Boolean = runCatching {
-            val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?"
+            val normalizedPath = if (relativePath.endsWith("/")) relativePath else "$relativePath/"
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND (${MediaStore.Downloads.RELATIVE_PATH}=? OR ${MediaStore.Downloads.RELATIVE_PATH}=?)"
             val projection = arrayOf(MediaStore.Downloads._ID)
             resolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 projection,
                 selection,
-                arrayOf(fileName, relativePath),
+                arrayOf(fileName, relativePath, normalizedPath),
                 null
             )?.use { cursor ->
                 cursor.moveToFirst()
             } ?: false
         }.onFailure { Log.e(TAG, "查询 MediaStore 同名记录失败: ${it.message}") }
-            .getOrDefault(true)
+            .getOrDefault(false)
 
     private fun saveLegacy(context: Context, fileName: String, subDir: String, source: File): String? = runCatching {
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile

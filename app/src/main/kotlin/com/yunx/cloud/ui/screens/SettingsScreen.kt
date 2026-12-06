@@ -370,17 +370,17 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "SYSTEM CONFIG // 04",
-                        style = YunXTextStyles.MicroSectionHeader,
-                        color = palette.accentPrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "系统设置",
+                        text = "系统控制中心",
                         fontFamily = SpaceGroteskFontFamily,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.inkPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "多线程分片内核 · 后台调度与安全迁移",
+                        fontSize = 12.5.sp,
+                        color = palette.inkSecondary
                     )
                 }
                 Box(
@@ -464,6 +464,54 @@ fun SettingsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("settings_bento_theme")
+                    )
+                }
+
+                // 实时触感开关液态玻璃双磁贴（锁屏保活 / 通知栏实时速度）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SettingsQuickToggleGlassTile(
+                        title = "锁屏保活",
+                        subtitle = if (keepLocked) "WakeLock 运行中" else "已关闭息屏维持",
+                        active = keepLocked,
+                        icon = Icons.Outlined.Power,
+                        accent = palette.accentEmerald,
+                        onClick = {
+                            keepLocked = !keepLocked
+                            settingsRepo.keepDownloadWhenLocked = keepLocked
+                            if (keepLocked) {
+                                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                                if (pm?.isIgnoringBatteryOptimizations(context.packageName) != true) {
+                                    showBatteryDialog = true
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_toggle_wakelock")
+                    )
+                    SettingsQuickToggleGlassTile(
+                        title = "通知栏速率",
+                        subtitle = if (showSpeed) "进度条 + 实时速度" else "简洁通知模式",
+                        active = showSpeed,
+                        icon = Icons.Outlined.Notifications,
+                        accent = palette.accentPrimary,
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                showSpeed = !showSpeed
+                                settingsRepo.notificationShowSpeed = showSpeed
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_toggle_speed_notify")
                     )
                 }
             }
@@ -1686,3 +1734,88 @@ private fun SettingsBentoTile(
         }
     }
 }
+
+/** 实时触感开关液态玻璃磁贴（带发光 LED 状态徽章与物理按压回弹） */
+@Composable
+private fun SettingsQuickToggleGlassTile(
+    title: String,
+    subtitle: String,
+    active: Boolean,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalObsidianPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val tileShape = RoundedCornerShape(20.dp)
+
+    Row(
+        modifier = modifier
+            .obsidianSpringPress(interaction, pressedScale = 0.96f)
+            .obsidianGlassCard(
+                shape = tileShape,
+                elevated = active,
+                useLens = false,
+                accentTint = if (active) accent else null
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .liquidGlassPill(
+                    shape = RoundedCornerShape(11.dp),
+                    accentTint = if (active) accent else null,
+                    selected = active
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) accent else palette.inkMuted,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (active) accent else palette.inkMuted.copy(alpha = 0.4f))
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = if (active) accent else palette.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

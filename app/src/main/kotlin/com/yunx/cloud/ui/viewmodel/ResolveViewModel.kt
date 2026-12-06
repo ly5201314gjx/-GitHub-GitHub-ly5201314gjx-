@@ -992,8 +992,13 @@ class ResolveViewModel(
                 downloadError = "请先登录网盘"
                 return@launch
             }
-            enqueueDownload(link, credential)
-            downloadStarted = true
+            runCatching {
+                enqueueDownload(link, credential)
+            }.onSuccess {
+                downloadStarted = true
+            }.onFailure { e ->
+                downloadError = "启动下载失败：${e.message ?: "未知错误"}"
+            }
         }
     }
 

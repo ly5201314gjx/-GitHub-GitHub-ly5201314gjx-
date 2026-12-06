@@ -37,7 +37,22 @@ class DownloadViewModel(private val manager: DownloadManager) : ViewModel() {
         headers: Map<String, String> = emptyMap(),
         platform: String = ""
     ) {
-        viewModelScope.launch { manager.enqueue(url, fileName, headers, platform = platform) }
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            SnackbarController.show("请输入有效的 http/https 下载链接")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                manager.enqueue(cleanUrl, fileName.trim(), headers, platform = platform)
+            }.onSuccess {
+                SnackbarController.show("已加入下载队列")
+            }.onFailure { e ->
+                SnackbarController.show("添加下载失败：${e.message ?: "未知错误"}")
+            }
+        }
     }
 
     fun pause(id: Long) = manager.pause(id)

@@ -40,27 +40,29 @@ object DownloadNotifier {
             PackageManager.PERMISSION_GRANTED
         ) return
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannel(nm, settings)
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            ensureChannel(nm, settings)
 
-        val contentIntent = PendingIntent.getActivity(
-            context, 1, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-        )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
+            val contentIntent = PendingIntent.getActivity(
+                context, 1, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+            builder
+                .setSmallIcon(R.drawable.ic_stat_yunx)
+                .setContentTitle(if (success) "下载完成" else "下载失败")
+                .setContentText(if (success) fileName else "$fileName：$error")
+                .setContentIntent(contentIntent)
+                .setAutoCancel(true)
+            // 每个任务独立通知 id（避免互相覆盖）
+            val id = NOTIFICATION_ID_BASE + fileName.hashCode().absoluteValue % 5000
+            nm.notify(id, builder.build())
         }
-        builder
-            .setSmallIcon(R.drawable.icon)
-            .setContentTitle(if (success) "下载完成" else "下载失败")
-            .setContentText(if (success) fileName else "$fileName：$error")
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-        // 每个任务独立通知 id（避免互相覆盖）
-        val id = NOTIFICATION_ID_BASE + fileName.hashCode().absoluteValue % 5000
-        nm.notify(id, builder.build())
     }
 
     /** 按当前铃声设置重建通知渠道（铃声变化即时生效；IMPORTANCE_HIGH 保证横幅+响铃/静音按设置） */

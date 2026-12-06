@@ -54,6 +54,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -265,17 +266,17 @@ fun DownloadScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "DOWNLOAD ENGINE // 03",
-                        style = YunXTextStyles.MicroSectionHeader,
-                        color = palette.accentPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "下载管理",
+                        text = "极速下载引擎",
                         fontFamily = SpaceGroteskFontFamily,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.inkPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "多线程分片并发 · 断点续传与实时遥测",
+                        fontSize = 12.5.sp,
+                        color = palette.inkSecondary
                     )
                 }
                 val activeCount = tasks.count {
@@ -815,20 +816,44 @@ private fun IosDownloadTaskCard(
 
     val palette = LocalObsidianPalette.current
     val cardShape = RoundedCornerShape(20.dp)
-    Column(
+    val animatedFraction by animateFloatAsState(
+        targetValue = if (isDownloading) fraction else 0f,
+        animationSpec = NativeSpringSoft,
+        label = "liquidCardFill"
+    )
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .obsidianGlassCard(
                 shape = cardShape,
                 elevated = isDownloading,
                 useLens = false,
-                accentTint = if (isDownloading) palette.accentPrimary else null
+                accentTint = when (task.status) {
+                    DownloadTaskEntity.STATUS_FAILED -> IosRed
+                    DownloadTaskEntity.STATUS_COMPLETED -> palette.accentEmerald
+                    else -> if (isDownloading) palette.accentPrimary else null
+                }
             )
             .combinedClickable(
                 onClick = {},
                 onLongClick = { showMenu = true }
             )
     ) {
+        // 卡片内流体进度光膜：随下载进度从左向右平滑充盈
+        if (isDownloading && animatedFraction > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            0.0f to palette.accentPrimary.copy(alpha = 0.16f),
+                            animatedFraction.coerceIn(0.02f, 0.99f) to palette.accentPrimary.copy(alpha = 0.07f),
+                            (animatedFraction + 0.01f).coerceAtMost(1f) to Color.Transparent,
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
+        }
         Column(modifier = Modifier.padding(14.dp)) {
             val (fileIcon, fileAccent) = remember(task.fileName) {
                 downloadFileVisual(task.fileName, palette.accentPrimary)
@@ -1579,37 +1604,108 @@ private fun IosDeleteConfirmDialog(
     }
 }
 
-/** iOS 添加下载任务弹窗 */
+/** 黑曜石液态玻璃添加下载任务弹窗（含剪贴板一键粘贴与合法性校验） */
 @Composable
 private fun IosAddDownloadDialog(
     onDismiss: () -> Unit,
     onConfirm: (url: String, name: String) -> Unit
 ) {
+    val context = LocalContext.current
+    val palette = LocalObsidianPalette.current
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var errorHint by remember { mutableStateOf<String?>(null) }
+
     IosAlertDialog(
         onDismissRequest = onDismiss,
         title = "添加下载任务",
         message = "下载文件将保存到 ${Environment.DIRECTORY_DOWNLOADS} 目录",
         confirmText = "开始下载",
-        onConfirm = { onConfirm(url.trim(), name.trim()) },
+        onConfirm = {
+            val trimmed = url.trim()
+            if (!trimmed.startsWith("http://", ignoreCase = true) &&
+                !trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                errorHint = "请输入以 http:// 或 https:// 开头的有效直链"
+            } else {
+                errorHint = null
+                onConfirm(trimmed, name.trim())
+            }
+        },
         dismissText = "取消",
         onDismiss = onDismiss
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                val pasteInteraction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .obsidianSpringPress(pasteInteraction, pressedScale = 0.93f)
+                        .liquidGlassPill(
+                            shape = CircleShape,
+                            accentTint = palette.accentPrimary,
+                            selected = true
+                        )
+                        .clickable(
+                            interactionSource = pasteInteraction,
+                            indication = null,
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                                if (!clip.isNullOrBlank()) {
+                                    url = clip
+                                    errorHint = null
+                                    if (name.isBlank()) {
+                                        name = clip.substringAfterLast('/').substringBefore('?').take(80)
+                                    }
+                                } else {
+                                    errorHint = "剪贴板为空"
+                                }
+                            }
+                        )
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentPaste,
+                        contentDescription = "粘贴链接",
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "粘贴直链",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accentPrimary
+                    )
+                }
+            }
             IosTextField(
                 value = url,
                 onValueChange = {
                     url = it
-                    if (name.isBlank()) name = it.substringAfterLast('/').take(80)
+                    errorHint = null
+                    if (name.isBlank()) name = it.substringAfterLast('/').substringBefore('?').take(80)
                 },
-                placeholder = "文件直链 URL"
+                placeholder = "文件直链 URL（http/https）"
             )
             IosTextField(
                 value = name,
                 onValueChange = { name = it },
-                placeholder = "保存文件名"
+                placeholder = "保存文件名（可选，默认自动提取）"
             )
+            errorHint?.let { err ->
+                Text(
+                    text = err,
+                    fontSize = 12.sp,
+                    color = IosRed,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
         }
     }
 }

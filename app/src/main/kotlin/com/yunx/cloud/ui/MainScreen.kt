@@ -13,18 +13,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -86,18 +86,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.capsule.ContinuousCapsule
+import com.yunx.cloud.YunXApp
 import com.yunx.cloud.data.backup.AuthBackupManager
 import com.yunx.cloud.data.db.AppDatabase
 import com.yunx.cloud.data.db.DownloadTaskEntity
-import com.yunx.cloud.data.download.ChunkDownloader
-import com.yunx.cloud.data.download.DownloadManager
-import com.yunx.cloud.data.download.DownloadNotifier
 import com.yunx.cloud.data.network.BaiduApi
 import com.yunx.cloud.data.network.C139Api
-import com.yunx.cloud.data.network.HttpClients
 import com.yunx.cloud.data.network.Pan123Api
 import com.yunx.cloud.data.network.QuarkApi
 import com.yunx.cloud.data.network.UCApi
@@ -176,10 +172,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MainScreen() {
-    var currentTab by rememberSaveable { mutableStateOf(MainTab.Resolve) }
+    val tabs = remember { MainTab.values() }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+    val currentTab = tabs[pagerState.currentPage]
     var showQuarkLogin by rememberSaveable { mutableStateOf(false) }
     var showUCLogin by rememberSaveable { mutableStateOf(false) }
     var showXunleiLogin by rememberSaveable { mutableStateOf(false) }
@@ -248,22 +246,15 @@ fun MainScreen() {
         )
     }
 
-    val downloadManager = remember {
-        DownloadManager(
-            context = context,
-            dao = db.downloadTaskDao(),
-            downloader = ChunkDownloader({ HttpClients.downloadClient() }),
-            threadProvider = { platform -> settings.downloadThreadsFor(platform) },
-            saveDirProvider = { settings.downloadDirUri },
-            concurrencyProvider = { settings.maxConcurrentDownloads },
-            speedLimitProvider = { settings.downloadSpeedLimit },
-            retryCountProvider = { settings.downloadRetryCount },
-            keepWhenLockedProvider = { settings.keepDownloadWhenLocked },
-            showSpeedProvider = { settings.notificationShowSpeed },
-            completeNotifier = { success, name, err ->
-                DownloadNotifier.notify(context, success, name, err)
-            }
-        )
+    val downloadManager = remember(context) { YunXApp.getDownloadManager(context) }
+
+    val navigateToTab: (MainTab) -> Unit = { target ->
+        scope.launch {
+            pagerState.animateScrollToPage(
+                page = target.ordinal,
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+            )
+        }
     }
 
     var pendingStoragePermission by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
@@ -407,7 +398,7 @@ fun MainScreen() {
 
     LaunchedEffect(resolveViewModel.downloadStarted) {
         if (resolveViewModel.downloadStarted) {
-            currentTab = MainTab.Download
+            navigateToTab(MainTab.Download)
             resolveViewModel.consumeDownloadStarted()
         }
     }
@@ -563,33 +554,26 @@ fun MainScreen() {
     val snackbarHostState = rememberGlobalSnackbarHostState()
     val scrollParallax = remember { ScrollParallaxState() }
 
-    // 切换 Tab 时轻柔归零视差偏移，避免跨页跳变
-    LaunchedEffect(currentTab) {
+    // 切换 Tab 时轻柔归零垂直视差偏移
+    LaunchedEffect(pagerState.currentPage) {
         scrollParallax.offsetPx.floatValue = 0f
     }
 
-    val animatedTabShift by animateFloatAsState(
-        targetValue = (currentTab.ordinal - 1.5f) * 90f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 220f),
-        label = "tabLightShift"
-    )
-
-    // ===== 安全轻量双层液态玻璃采样管线 =====
-    // backgroundBackdrop 捕获黑曜石弥散光场（仅随滚动视差和切页流动，静止零 GPU 消耗）；
-    // contentBackdrop 捕获页面内容；tabContent 内部将 LocalScreenBackdrop 限定为 backgroundBackdrop，
-    // 彻底消除任何子页面悬浮球/控制条自采样 contentBackdrop 导致的 GraphicsLayer 递归闪退！
+    // ===== 120fps 单层轻量光场采样管线（彻底取消全屏 contentBackdrop 离屏重录！） =====
     val backgroundBackdrop = rememberLayerBackdrop { drawContent() }
-    val contentBackdrop = rememberLayerBackdrop { drawContent() }
-    val screenBackdrop = rememberCombinedBackdrop(backgroundBackdrop, contentBackdrop)
+    val pagerProgress: () -> Float = {
+        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+            .coerceIn(0f, (tabs.size - 1).toFloat())
+    }
 
     CompositionLocalProvider(
-        LocalScreenBackdrop provides screenBackdrop,
+        LocalScreenBackdrop provides backgroundBackdrop,
         LocalGlassSurfaceBackdrop provides backgroundBackdrop,
         LocalScrollParallax provides scrollParallax,
         LocalInsideObsidianAtmosphere provides true,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 底层活体光学背景：随滚动视差与切页平滑偏移（静止零重绘）
+            // 底层活体棱镜光学背景：1:1 跟随划屏进度与滚动视差流动（静止零重绘）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -597,111 +581,109 @@ fun MainScreen() {
             ) {
                 ObsidianAtmosphereCanvas(
                     parallaxOffsetPx = { scrollParallax.offsetPx.floatValue },
-                    tabShiftPx = { animatedTabShift }
+                    tabShiftPx = { (pagerProgress() - 1.5f) * 110f }
                 )
             }
 
-            // 顶部极简透明悬浮控制栏
+            // 全页等高统一悬浮液态玻璃顶栏（切换页面零高度跳动、零突兀突变）
             val topBarContent: @Composable () -> Unit = {
-                if (currentTab == MainTab.Resolve) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .topBarLiquidGlass(ContinuousCapsule)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
-                        // 左上建筑品牌标牌：极克制冷银标识 + 冰川青状态呼吸点
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .topBarLiquidGlass(ContinuousCapsule)
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.accentPrimary)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "YUNX",
-                                fontFamily = SpaceGroteskFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                letterSpacing = 1.6.sp,
-                                color = palette.inkPrimary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "OPTICAL",
-                                style = YunXTextStyles.TelemetryCaption,
-                                fontSize = 10.sp,
-                                color = palette.inkSecondary
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        // 右上悬浮液态玻璃收藏胶囊
-                        val bookmarkInteraction = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .testTag("bookmarks_button")
-                                .size(48.dp)
-                                .obsidianSpringPress(bookmarkInteraction, pressedScale = 0.92f)
-                                .topBarLiquidGlass(CircleShape)
+                                .size(7.dp)
                                 .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = bookmarkInteraction,
-                                    indication = null,
-                                    onClick = { showBookmarks = true }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Bookmarks,
-                                contentDescription = "收藏网盘链接",
-                                tint = palette.inkPrimary,
-                                modifier = Modifier.size(20.dp)
+                                .background(palette.accentPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "YUNX",
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            letterSpacing = 1.6.sp,
+                            color = palette.inkPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = {
+                                fadeIn(NativeSpringSoft).togetherWith(fadeOut(NativeSpringSoft))
+                            },
+                            label = "topBarTabBadge"
+                        ) { tab ->
+                            val moduleCode = when (tab) {
+                                MainTab.Resolve -> "01 // RESOLVE"
+                                MainTab.Drive -> "02 // VAULT"
+                                MainTab.Download -> "03 // ENGINE"
+                                MainTab.Settings -> "04 // SYSTEM"
+                            }
+                            Text(
+                                text = moduleCode,
+                                style = YunXTextStyles.TelemetryCaption,
+                                fontSize = 10.sp,
+                                color = palette.accentPrimary
                             )
                         }
                     }
-                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                    // 右上全局悬浮液态玻璃收藏按钮（全页固定高度，随处一键直达收藏夹）
+                    val bookmarkInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                    )
+                            .testTag("bookmarks_button")
+                            .size(44.dp)
+                            .obsidianSpringPress(bookmarkInteraction, pressedScale = 0.92f)
+                            .topBarLiquidGlass(CircleShape)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = bookmarkInteraction,
+                                indication = null,
+                                onClick = { showBookmarks = true }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Bookmarks,
+                            contentDescription = "收藏网盘链接",
+                            tint = palette.inkPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
 
+            // 1:1 跟手左右滑动 + 4 页常驻预热（beyondViewportPageCount = 3），彻底消除切页重建卡顿！
             val tabContent: @Composable () -> Unit = {
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        val forward = targetState.ordinal > initialState.ordinal
-                        val distance: (Int) -> Int = { it / 10 }
-                        if (forward) {
-                            (fadeIn(NativeSpringSoft) + slideInHorizontally(NativeSpringIntOffset) { distance(it) })
-                                .togetherWith(fadeOut(NativeSpringSoft) + slideOutHorizontally(NativeSpringIntOffset) { -distance(it) })
-                        } else {
-                            (fadeIn(NativeSpringSoft) + slideInHorizontally(NativeSpringIntOffset) { -distance(it) })
-                                .togetherWith(fadeOut(NativeSpringSoft) + slideOutHorizontally(NativeSpringIntOffset) { distance(it) })
-                        }
-                    },
-                    label = "mainTab"
-                ) { tab ->
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 3,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    val tab = tabs[page]
                     saveableStateHolder.SaveableStateProvider(tab) {
                         when (tab) {
                             MainTab.Resolve -> ResolveScreen(
-                                scrollBehavior,
-                                resolveViewModel,
-                                quarkCloudViewModel,
-                                xunleiCloudViewModel,
-                                baiduCloudViewModel,
-                                c139CloudViewModel,
-                                ucCloudViewModel,
-                                pan123CloudViewModel
+                                scrollBehavior = scrollBehavior,
+                                viewModel = resolveViewModel,
+                                quarkCloudViewModel = quarkCloudViewModel,
+                                xunleiCloudViewModel = xunleiCloudViewModel,
+                                baiduCloudViewModel = baiduCloudViewModel,
+                                c139CloudViewModel = c139CloudViewModel,
+                                ucCloudViewModel = ucCloudViewModel,
+                                pan123CloudViewModel = pan123CloudViewModel,
+                                onOpenBookmarks = { showBookmarks = true }
                             )
                             MainTab.Drive -> DriveScreen(
                                 scrollBehavior = scrollBehavior,
@@ -720,7 +702,7 @@ fun MainScreen() {
                                 driveQuotaViewModel = driveQuotaViewModel,
                                 onQuarkLogin = { showQuarkLogin = true },
                                 onQuarkLogout = { viewModel.logout() },
-                                onDownloadStarted = { currentTab = MainTab.Download },
+                                onDownloadStarted = { navigateToTab(MainTab.Download) },
                                 onUCLogin = { showUCLogin = true },
                                 onUCLogout = { ucViewModel.logout() },
                                 onXunleiLogin = { showXunleiLogin = true },
@@ -740,8 +722,13 @@ fun MainScreen() {
                                 backupManager = backupManager,
                                 onDownloadUpdateApk = { url, name ->
                                     scope.launch {
-                                        downloadManager.enqueue(url = url, fileName = name)
-                                        currentTab = MainTab.Download
+                                        runCatching {
+                                            downloadManager.enqueue(url = url, fileName = name)
+                                        }.onSuccess {
+                                            navigateToTab(MainTab.Download)
+                                        }.onFailure { e ->
+                                            SnackbarController.show("启动更新下载失败：${e.message}")
+                                        }
                                     }
                                 }
                             )
@@ -755,7 +742,7 @@ fun MainScreen() {
                     Row(modifier = Modifier.fillMaxSize()) {
                         MainNavigationRail(
                             currentTab = currentTab,
-                            onTabSelected = { currentTab = it }
+                            onTabSelected = navigateToTab
                         )
                         Column(
                             modifier = Modifier
@@ -767,12 +754,8 @@ fun MainScreen() {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .layerBackdrop(contentBackdrop)
                             ) {
-                                // 关键防崩：内容层内部仅允许采样背景光场，杜绝 contentBackdrop 自采样循环！
-                                CompositionLocalProvider(LocalScreenBackdrop provides backgroundBackdrop) {
-                                    tabContent()
-                                }
+                                tabContent()
                             }
                         }
                     }
@@ -784,7 +767,6 @@ fun MainScreen() {
                     )
                 }
             } else {
-                // 关键：containerColor = Color.Transparent 让黑曜石光场完整穿透所有液态玻璃层！
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = Color.Transparent,
@@ -799,7 +781,6 @@ fun MainScreen() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(contentBackdrop)
                             .padding(
                                 top = innerPadding.calculateTopPadding(),
                                 bottom = WindowInsets.navigationBars
@@ -807,14 +788,11 @@ fun MainScreen() {
                                     .calculateBottomPadding()
                             )
                     ) {
-                        // 关键防崩：内容层内部仅允许采样背景光场，杜绝 CloudDriveScreen 等页面自采样闪退！
-                        CompositionLocalProvider(LocalScreenBackdrop provides backgroundBackdrop) {
-                            tabContent()
-                        }
+                        tabContent()
                     }
                 }
 
-                // 底部磁吸融合区：活跃下载微遥测胶囊 + 真动态磁吸液态玻璃导航坞
+                // 底部磁吸融合区：活跃下载微遥测胶囊 + 与 Pager 1:1 联动的真动态磁吸液态玻璃导航坞
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -831,14 +809,15 @@ fun MainScreen() {
                         MagneticDownloadStatusPill(
                             activeCount = activeDownloadCount,
                             speedBytesPerSec = totalLiveSpeed,
-                            onClick = { currentTab = MainTab.Download }
+                            onClick = { navigateToTab(MainTab.Download) }
                         )
                     }
 
                     MainBottomBar(
                         currentTab = currentTab,
-                        onTabSelected = { currentTab = it },
-                        backdrop = screenBackdrop,
+                        pagerProgress = pagerProgress,
+                        onTabSelected = navigateToTab,
+                        backdrop = backgroundBackdrop,
                     )
                 }
             }
@@ -885,7 +864,7 @@ fun MainScreen() {
                     onBack = { showBookmarks = false },
                     onResolve = { link, pwd ->
                         showBookmarks = false
-                        currentTab = MainTab.Resolve
+                        navigateToTab(MainTab.Resolve)
                         resolveViewModel.startResolve(link, pwd)
                     }
                 )
@@ -925,10 +904,15 @@ fun MainScreen() {
                     val apk = release.assets.firstOrNull { it.name.endsWith(".apk", true) }
                     if (apk != null) {
                         scope.launch {
-                            downloadManager.enqueue(url = apk.downloadUrl, fileName = apk.name)
-                            currentTab = MainTab.Download
+                            runCatching {
+                                downloadManager.enqueue(url = apk.downloadUrl, fileName = apk.name)
+                            }.onSuccess {
+                                navigateToTab(MainTab.Download)
+                                SnackbarController.show("已加入下载，完成后点击「打开」即可安装")
+                            }.onFailure { e ->
+                                SnackbarController.show("加入下载失败：${e.message}")
+                            }
                         }
-                        SnackbarController.show("已加入下载，完成后点击「打开」即可安装")
                     } else {
                         SnackbarController.show("未找到 APK 下载链接")
                     }
@@ -938,10 +922,15 @@ fun MainScreen() {
                     val apk = release.assets.firstOrNull { it.name.endsWith(".apk", true) }
                     if (apk != null) {
                         scope.launch {
-                            downloadManager.enqueue(url = UpdateChecker.mirrorUrl(apk.downloadUrl), fileName = apk.name)
-                            currentTab = MainTab.Download
+                            runCatching {
+                                downloadManager.enqueue(url = UpdateChecker.mirrorUrl(apk.downloadUrl), fileName = apk.name)
+                            }.onSuccess {
+                                navigateToTab(MainTab.Download)
+                                SnackbarController.show("已通过镜像站加入下载，完成后点击「打开」即可安装")
+                            }.onFailure { e ->
+                                SnackbarController.show("加入下载失败：${e.message}")
+                            }
                         }
-                        SnackbarController.show("已通过镜像站加入下载，完成后点击「打开」即可安装")
                     } else {
                         SnackbarController.show("未找到 APK 下载链接")
                     }
@@ -1053,6 +1042,7 @@ private fun ObsidianSnackbarHost(
 @Composable
 private fun MainBottomBar(
     currentTab: MainTab,
+    pagerProgress: () -> Float,
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop,
@@ -1070,6 +1060,7 @@ private fun MainBottomBar(
                     .calculateBottomPadding()
             ),
         selectedIndex = { currentTab.ordinal },
+        pagerProgress = pagerProgress,
         onSelected = { onTabSelected(MainTab.values()[it]) },
         backdrop = backdrop,
         tabsCount = MainTab.values().size,

@@ -58,14 +58,14 @@ data class ObsidianGlassPalette(
 
 private val DarkObsidianGlassPalette = ObsidianGlassPalette(
     isDark = true,
-    canvasDeep = ObsidianVoid,
-    canvasAmbient = ObsidianCanvas,
-    glassSurface = Color(0xCC111927),
-    glassSurfaceElevated = Color(0xDD172235),
-    glassSurfaceDense = Color(0xEB0E1522),
-    fresnelHighlight = Color(0x66E2E8F0),
-    fresnelSoftEdge = Color(0x28CBD5E1),
-    fresnelShadowEdge = Color(0x66020617),
+    canvasDeep = Color(0xFF04070E),
+    canvasAmbient = Color(0xFF0A1426),
+    glassSurface = Color(0x78101C30),
+    glassSurfaceElevated = Color(0x94172844),
+    glassSurfaceDense = Color(0xC20B1322),
+    fresnelHighlight = Color(0x99F1F5F9),
+    fresnelSoftEdge = Color(0x3DCBD5E1),
+    fresnelShadowEdge = Color(0x80020617),
     accentPrimary = GlacialCyan,
     accentGlow = GlacialCyanGlow,
     accentEmerald = OpticalEmerald,
@@ -75,23 +75,23 @@ private val DarkObsidianGlassPalette = ObsidianGlassPalette(
     inkPrimary = CoolSilverInk,
     inkSecondary = CoolSilverSub,
     inkMuted = CoolSilverMuted,
-    hairline = Color(0x1EE2E8F0),
-    orbCyan = Color(0x3638BDF8),
-    orbSilver = Color(0x22CBD5E1),
-    orbCobalt = Color(0x341D4ED8),
-    gridLine = Color(0x0AE2E8F0),
+    hairline = Color(0x26E2E8F0),
+    orbCyan = Color(0x6E38BDF8),
+    orbSilver = Color(0x38E2E8F0),
+    orbCobalt = Color(0x662563EB),
+    gridLine = Color(0x0EE2E8F0),
 )
 
 private val LightFrostedGlassPalette = ObsidianGlassPalette(
     isDark = false,
-    canvasDeep = FrostedLightCanvas,
-    canvasAmbient = Color(0xFFE9F0FA),
-    glassSurface = Color(0xD6FFFFFF),
-    glassSurfaceElevated = Color(0xEBFFFFFF),
-    glassSurfaceDense = Color(0xF2F8FAFC),
-    fresnelHighlight = Color(0xE6FFFFFF),
-    fresnelSoftEdge = Color(0x4094A3B8),
-    fresnelShadowEdge = Color(0x1E0F172A),
+    canvasDeep = Color(0xFFECF2FA),
+    canvasAmbient = Color(0xFFDFEAF8),
+    glassSurface = Color(0x9EFFFFFF),
+    glassSurfaceElevated = Color(0xC8FFFFFF),
+    glassSurfaceDense = Color(0xE0F8FAFC),
+    fresnelHighlight = Color(0xF5FFFFFF),
+    fresnelSoftEdge = Color(0x5294A3B8),
+    fresnelShadowEdge = Color(0x220F172A),
     accentPrimary = GlacialCyanDeep,
     accentGlow = GlacialCyan,
     accentEmerald = Color(0xFF059669),
@@ -101,11 +101,11 @@ private val LightFrostedGlassPalette = ObsidianGlassPalette(
     inkPrimary = ArchitecturalInkLight,
     inkSecondary = ArchitecturalSubLight,
     inkMuted = Color(0xFF64748B),
-    hairline = Color(0x1F0F172A),
-    orbCyan = Color(0x2A38BDF8),
-    orbSilver = Color(0x3A94A3B8),
-    orbCobalt = Color(0x223B82F6),
-    gridLine = Color(0x0D0F172A),
+    hairline = Color(0x220F172A),
+    orbCyan = Color(0x4A38BDF8),
+    orbSilver = Color(0x4294A3B8),
+    orbCobalt = Color(0x383B82F6),
+    gridLine = Color(0x100F172A),
 )
 
 val LocalObsidianPalette = staticCompositionLocalOf { DarkObsidianGlassPalette }
@@ -235,8 +235,8 @@ fun ComposeEmptyActivityTheme(
         val base = if (isDark) DarkObsidianGlassPalette else LightFrostedGlassPalette
         base.copy(
             accentPrimary = colorScheme.primary,
-            accentGlow = if (isDark) colorScheme.primary.copy(alpha = 0.85f) else colorScheme.primary,
-            orbCyan = colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.16f)
+            accentGlow = if (isDark) colorScheme.primary.copy(alpha = 0.90f) else colorScheme.primary,
+            orbCyan = colorScheme.primary.copy(alpha = if (isDark) 0.44f else 0.28f)
         )
     }
 

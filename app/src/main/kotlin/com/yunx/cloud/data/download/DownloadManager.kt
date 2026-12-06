@@ -181,7 +181,9 @@ class DownloadManager(
             val percent = if (total > 0) ((new * 100 / total).toInt().coerceIn(0, 100)) else -1
             val speed = _stats.value[id]?.speed ?: 0L
             val speedText = if (speed > 0) formatSpeed(speed) else ""
-            DownloadService.update(context, fileName, percent, speedText, showSpeedProvider())
+            runCatching {
+                DownloadService.update(context, fileName, percent, speedText, showSpeedProvider())
+            }
         }
     }
 
@@ -372,7 +374,7 @@ class DownloadManager(
                         val msg = e.message ?: e.javaClass.simpleName
                         dao.updateError(id, msg)
                         val name = runCatching { dao.get(id)?.fileName }.getOrNull() ?: "下载任务"
-                        completeNotifier(false, name, msg)
+                        runCatching { completeNotifier(false, name, msg) }
                     } else {
                         Log.w(TAG, "task $id cancelled: ${e.message}")
                     }
@@ -394,21 +396,21 @@ class DownloadManager(
         }
     }
 
-    /** 任务开始/结束计数：控制前台服务生命周期（有任务在下载即保持前台） */
+    /** 任务开始/结束计数：控制前台服务生命周期（有任务在下载即保持前台；前台服务受限绝不中断下载） */
     private suspend fun onTaskStarted(id: Long) {
         if (activeTaskCount.getAndIncrement() == 0) {
             val name = runCatching { dao.get(id)?.fileName }.getOrNull() ?: "下载任务"
-            DownloadService.start(context, name)
+            runCatching { DownloadService.start(context, name) }
         }
         // 锁屏保持下载：开启时获取 PARTIAL_WAKE_LOCK（息屏维持 CPU/网络）
-        acquireWakeLockIfNeeded()
+        runCatching { acquireWakeLockIfNeeded() }
     }
 
     private fun onTaskFinished() {
         if (activeTaskCount.decrementAndGet() <= 0) {
             activeTaskCount.set(0)
-            DownloadService.stop(context)
-            releaseWakeLock()
+            runCatching { DownloadService.stop(context) }
+            runCatching { releaseWakeLock() }
         }
     }
 
@@ -498,7 +500,9 @@ class DownloadManager(
 
     private fun encodeHeaders(headers: Map<String, String>): String {
         val json = JSONObject().apply { headers.forEach { (name, value) -> put(name, value) } }.toString()
-        return credentialCipher.encrypt(json, "download.requestHeaders")
+        return runCatching { credentialCipher.encrypt(json, "download.requestHeaders") }
+            .onFailure { Log.w(TAG, "encodeHeaders keystore fallback: ${it.message}") }
+            .getOrDefault(json)
     }
 
     private suspend fun loadPersistedHeaders(id: Long): Map<String, String> {

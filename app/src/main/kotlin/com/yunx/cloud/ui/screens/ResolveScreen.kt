@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -145,6 +146,7 @@ fun ResolveScreen(
     c139CloudViewModel: C139CloudViewModel,
     ucCloudViewModel: UCCoudViewModel,
     pan123CloudViewModel: Pan123CloudViewModel,
+    onOpenBookmarks: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state = viewModel.uiState
@@ -264,6 +266,7 @@ fun ResolveScreen(
                     history = history,
                     onBatchClick = { showBatchDialog = true },
                     onWebClick = { showWebDialog = true },
+                    onOpenBookmarks = onOpenBookmarks,
                     onReparse = { h ->
                         link = h.link
                         pwd = h.pwd
@@ -433,6 +436,7 @@ private fun ResolveInputContent(
     history: List<ResolveHistoryEntity>,
     onBatchClick: () -> Unit,
     onWebClick: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onReparse: (ResolveHistoryEntity) -> Unit,
     onCopyLink: (ResolveHistoryEntity) -> Unit,
     onCopyDirect: (ResolveHistoryEntity) -> Unit,
@@ -470,7 +474,7 @@ private fun ResolveInputContent(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== 1. 建筑感主视觉头图 + 静态晶体棱镜徽标 =====
+        // ===== 1. 建筑感主视觉头图 + 晶体棱镜徽标 =====
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -478,12 +482,6 @@ private fun ResolveInputContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "OPTICAL ENGINE // 01",
-                    style = YunXTextStyles.MicroSectionHeader,
-                    color = palette.accentPrimary
-                )
-                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = "云端链路解析",
                     style = MaterialTheme.typography.headlineLarge,
@@ -695,6 +693,52 @@ private fun ResolveInputContent(
                 )
             }
 
+            // 动态自动识别平台微遥测胶囊（输入/粘贴有效分享链时弹簧展开）
+            AnimatedVisibility(
+                visible = detectedPlatform != null,
+                enter = fadeIn(NativeSpringSoft) + scaleIn(NativeSpring, initialScale = 0.94f),
+                exit = fadeOut(NativeSpringSoft)
+            ) {
+                detectedPlatform?.let { p ->
+                    val pColor = platformFg(p.name)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlassPill(
+                                shape = RoundedCornerShape(14.dp),
+                                accentTint = pColor,
+                                selected = true
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(pColor)
+                        )
+                        Text(
+                            text = "已自动锁定 · ${platformLabel(p)}",
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = pColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (pwd.isNotBlank()) {
+                            Text(
+                                text = "提取码 $pwd",
+                                style = YunXTextStyles.TelemetryCaption,
+                                fontSize = 11.sp,
+                                color = palette.inkPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
             SoftGradientButton(
                 text = "开始解析链路",
                 loading = isLoading,
@@ -706,13 +750,13 @@ private fun ResolveInputContent(
             )
         }
 
-        // ===== 4. 2 列空间 Bento 扩展引擎磁贴（批量解析 / 网页自动嗅探） =====
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // ===== 4. 空间 3 磁贴 Bento 扩展引擎条（批量解析 / 网页嗅探 / 云端收藏） =====
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BentoToolTile(
                 icon = Icons.Outlined.PlayArrow,
                 badge = "BATCH",
-                title = "批量解析引擎",
-                subtitle = "多链路并行排队取直链",
+                title = "批量解析",
+                subtitle = "多链并行队列",
                 accent = palette.accentPrimary,
                 onClick = onBatchClick,
                 modifier = Modifier
@@ -721,14 +765,25 @@ private fun ResolveInputContent(
             )
             BentoToolTile(
                 icon = Icons.Outlined.Public,
-                badge = "SNIFFER",
-                title = "网页链接嗅探",
-                subtitle = "自动提取页面内网盘地址",
+                badge = "SNIFF",
+                title = "网页嗅探",
+                subtitle = "提取页内网盘",
                 accent = OpticalViolet,
                 onClick = onWebClick,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("web_extract_button")
+            )
+            BentoToolTile(
+                icon = Icons.Outlined.Bookmarks,
+                badge = "SAVED",
+                title = "云端收藏",
+                subtitle = "常用分享归档",
+                accent = IosTeal,
+                onClick = onOpenBookmarks,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("resolve_bento_bookmarks")
             )
         }
 
