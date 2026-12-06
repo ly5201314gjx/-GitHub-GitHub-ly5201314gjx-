@@ -95,8 +95,23 @@ import com.yunx.cloud.ui.components.IosPasswordField
 import com.yunx.cloud.ui.components.IosTextField
 import com.yunx.cloud.ui.components.iosLabelColor
 import com.yunx.cloud.ui.components.iosSecondaryLabelColor
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import com.yunx.cloud.ui.components.LocalScrollParallax
+import com.yunx.cloud.ui.components.ObsidianCollapsibleCardGroup
+import com.yunx.cloud.ui.components.liquidGlassPill
+import com.yunx.cloud.ui.components.liquidGlassSurface
+import com.yunx.cloud.ui.components.obsidianGlassCard
+import com.yunx.cloud.ui.components.obsidianSpringPress
 import com.yunx.cloud.ui.theme.LocalObsidianPalette
+import com.yunx.cloud.ui.theme.MonoFontFamily
 import com.yunx.cloud.ui.theme.SpaceGroteskFontFamily
 import com.yunx.cloud.ui.theme.YunXTextStyles
 import com.yunx.cloud.util.LogExporter
@@ -345,39 +360,127 @@ fun SettingsScreen(
                 // 底部留出磁吸液态玻璃导航栏高度，保证最后的功能块完整可见
                 .padding(bottom = 124.dp)
         ) {
-            // 顶部建筑感索引标题
+            // 顶部建筑感索引标题 + 版本玻璃胶囊
+            val appVersion = remember { UpdateChecker.currentVersion(context) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "SYSTEM CONFIG // 04",
+                        style = YunXTextStyles.MicroSectionHeader,
+                        color = palette.accentPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "系统设置",
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.inkPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .liquidGlassPill(
+                            accentTint = palette.accentPrimary,
+                            selected = true
+                        )
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "V$appVersion",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accentPrimary
+                    )
+                }
+            }
+
+            // ===== 空间 Bento 2x2 核心引擎控制面板 =====
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "SYSTEM CONFIG // 04",
-                    style = YunXTextStyles.MicroSectionHeader,
-                    color = palette.accentPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "系统设置",
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SettingsBentoTile(
+                        title = "分片线程引擎",
+                        subtitle = "按网盘独立并发",
+                        metricBadge = "32-512T",
+                        icon = Icons.Outlined.Tune,
+                        accent = palette.accentPrimary,
+                        useLens = true,
+                        onClick = { showThreadsDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_bento_threads")
+                    )
+                    SettingsBentoTile(
+                        title = "任务并发槽",
+                        subtitle = "队列同时下载数",
+                        metricBadge = "${maxConcurrent} ACTIVE",
+                        icon = Icons.Outlined.Layers,
+                        accent = IosIndigo,
+                        useLens = false,
+                        onClick = { showConcurrencyDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_bento_concurrency")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SettingsBentoTile(
+                        title = "速率限制阀",
+                        subtitle = "全局下载带宽控制",
+                        metricBadge = if (speedLimitBps <= 0L) "UNLIMITED" else speedLimitText(speedLimitBps),
+                        icon = Icons.Outlined.Speed,
+                        accent = IosOrange,
+                        useLens = false,
+                        onClick = { showSpeedDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_bento_speed")
+                    )
+                    SettingsBentoTile(
+                        title = "主题与光影",
+                        subtitle = "黑曜石色彩与模式",
+                        metricBadge = "APPEARANCE",
+                        icon = Icons.Outlined.Palette,
+                        accent = IosPurple,
+                        useLens = false,
+                        onClick = onThemeClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_bento_theme")
+                    )
+                }
             }
 
-            // ===== 下载 =====
-            IosSectionHeader("下载")
-            IosGroupCard {
-                IosListRow(
-                    icon = Icons.Outlined.Tune,
-                    iconBackground = tintBlue,
-                    iconTint = IosBlue,
-                    title = "下载线程数",
-                    subtitle = "按网盘分别设置分片并发数（默认 32，最高 512）",
-                    onClick = { showThreadsDialog = true },
-                    showDivider = true
-                )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // ===== 折叠模块 1：存储与后台调度 =====
+            var storageExpanded by rememberSaveable { mutableStateOf(true) }
+            ObsidianCollapsibleCardGroup(
+                title = "存储与后台调度",
+                subtitle = "保存路径、断点重试、锁屏保活与通知栏遥测",
+                expanded = storageExpanded,
+                onToggle = { storageExpanded = !storageExpanded },
+                icon = Icons.Outlined.FolderOpen,
+                countBadge = "4 项",
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
                 IosListRow(
                     icon = Icons.Outlined.FolderOpen,
                     iconBackground = tintGreen,
@@ -388,40 +491,34 @@ fun SettingsScreen(
                     onClick = { dirLauncher.launch(null) },
                     trailing = if (downloadDirUri != null) {
                         {
-                            TextButton(
-                                onClick = {
-                                    downloadDirUri = null
-                                    settingsRepo.downloadDirUri = null
-                                    SnackbarController.show("已恢复默认下载目录")
-                                },
-                                modifier = Modifier.padding(start = 8.dp)
+                            val resetInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .liquidGlassPill(
+                                        accentTint = palette.accentPrimary,
+                                        selected = false
+                                    )
+                                    .obsidianSpringPress(resetInteraction, pressedScale = 0.94f)
+                                    .clickable(
+                                        interactionSource = resetInteraction,
+                                        indication = null
+                                    ) {
+                                        downloadDirUri = null
+                                        settingsRepo.downloadDirUri = null
+                                        SnackbarController.show("已恢复默认下载目录")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = "恢复默认",
-                                    fontSize = 15.sp,
-                                    color = IosBlue
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accentPrimary
                                 )
                             }
                         }
                     } else null,
-                    showDivider = true
-                )
-                IosListRow(
-                    icon = Icons.Outlined.Layers,
-                    iconBackground = tintIndigo,
-                    iconTint = IosIndigo,
-                    title = "最大同时下载任务数",
-                    subtitle = "同时下载 $maxConcurrent 个任务（限制后台并发，避免占满带宽）",
-                    onClick = { showConcurrencyDialog = true },
-                    showDivider = true
-                )
-                IosListRow(
-                    icon = Icons.Outlined.Speed,
-                    iconBackground = tintOrange,
-                    iconTint = IosOrange,
-                    title = "下载速度限制",
-                    subtitle = speedLimitText(speedLimitBps),
-                    onClick = { showSpeedDialog = true },
                     showDivider = true
                 )
                 IosListRow(
@@ -482,23 +579,70 @@ fun SettingsScreen(
                 )
             }
 
-            // ===== 外观 =====
-            IosSectionHeader("外观")
-            IosGroupCard {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ===== 折叠模块 2：认证与配置迁移 =====
+            var backupExpanded by rememberSaveable { mutableStateOf(false) }
+            ObsidianCollapsibleCardGroup(
+                title = "认证与配置迁移",
+                subtitle = "网盘凭证加密备份与全局 JSON 设置迁移",
+                expanded = backupExpanded,
+                onToggle = { backupExpanded = !backupExpanded },
+                icon = Icons.Outlined.Backup,
+                countBadge = "AES-256",
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
                 IosListRow(
-                    icon = Icons.Outlined.Palette,
-                    iconBackground = tintPurple,
-                    iconTint = IosPurple,
-                    title = "主题与外观",
-                    subtitle = "主题色、动态色彩与深色模式",
-                    onClick = onThemeClick,
+                    icon = Icons.Outlined.Backup,
+                    iconBackground = tintGreen,
+                    iconTint = IosGreen,
+                    title = "导出网盘认证",
+                    subtitle = "使用至少 8 位口令加密 Cookie/JWT 后导出",
+                    onClick = { showExportAuthDialog = true },
+                    showDivider = true
+                )
+                IosListRow(
+                    icon = Icons.Outlined.Restore,
+                    iconBackground = tintTeal,
+                    iconTint = IosTeal,
+                    title = "导入网盘认证",
+                    subtitle = "选择加密或明文的认证备份文件，恢复网盘登录",
+                    onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
+                    showDivider = true
+                )
+                IosListRow(
+                    icon = Icons.Outlined.Backup,
+                    iconBackground = tintBlue,
+                    iconTint = IosBlue,
+                    title = "导出设置",
+                    subtitle = "将全部设置为 JSON 导出（可选口令加密），保存到本地文件",
+                    onClick = { showExportSettingsDialog = true },
+                    showDivider = true
+                )
+                IosListRow(
+                    icon = Icons.Outlined.Restore,
+                    iconBackground = tintTeal,
+                    iconTint = IosTeal,
+                    title = "导入设置",
+                    subtitle = "选择之前导出的备份文件，恢复全部设置",
+                    onClick = { settingsImportLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
                     showDivider = false
                 )
             }
 
-            // ===== 通用 =====
-            IosSectionHeader("通用")
-            IosGroupCard {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ===== 折叠模块 3：更新与诊断工具 =====
+            var systemExpanded by rememberSaveable { mutableStateOf(false) }
+            ObsidianCollapsibleCardGroup(
+                title = "更新与诊断工具",
+                subtitle = "检查新版本与导出系统诊断日志",
+                expanded = systemExpanded,
+                onToggle = { systemExpanded = !systemExpanded },
+                icon = Icons.Outlined.SystemUpdate,
+                countBadge = "工具",
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
                 IosListRow(
                     icon = Icons.Outlined.SystemUpdate,
                     iconBackground = tintBlue,
@@ -532,65 +676,85 @@ fun SettingsScreen(
                 )
             }
 
-            // ===== 网盘认证 =====
-            IosSectionHeader("网盘认证")
-            IosGroupCard {
-                IosListRow(
-                    icon = Icons.Outlined.Backup,
-                    iconBackground = tintGreen,
-                    iconTint = IosGreen,
-                    title = "导出网盘认证",
-                    subtitle = "使用至少 8 位口令加密 Cookie/JWT 后导出",
-                    onClick = { showExportAuthDialog = true },
-                    showDivider = true
-                )
-                IosListRow(
-                    icon = Icons.Outlined.Restore,
-                    iconBackground = tintTeal,
-                    iconTint = IosTeal,
-                    title = "导入网盘认证",
-                    subtitle = "选择加密或明文的认证备份文件，恢复网盘登录",
-                    onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
-                    showDivider = false
-                )
-            }
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // ===== 设置备份（功能 10）=====
-            IosSectionHeader("设置备份")
-            IosGroupCard {
-                IosListRow(
-                    icon = Icons.Outlined.Backup,
-                    iconBackground = tintBlue,
-                    iconTint = IosBlue,
-                    title = "导出设置",
-                    subtitle = "将全部设置为 JSON 导出（可选口令加密），保存到本地文件",
-                    onClick = { showExportSettingsDialog = true },
-                    showDivider = true
-                )
-                IosListRow(
-                    icon = Icons.Outlined.Restore,
-                    iconBackground = tintTeal,
-                    iconTint = IosTeal,
-                    title = "导入设置",
-                    subtitle = "选择之前导出的备份文件，恢复全部设置",
-                    onClick = { settingsImportLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
-                    showDivider = false
-                )
-            }
-
-            // ===== 关于 =====
-            IosSectionHeader("关于")
-            IosGroupCard {
-                IosListRow(
-                    icon = Icons.Outlined.Info,
-                    iconBackground = tintBlue,
-                    iconTint = IosBlue,
-                    title = "关于析盘",
-                    subtitle = "版本信息、支持平台与技术说明",
-                    onClick = onAboutClick,
-                    onLongClick = { showDevMenu = true }, // 长按打开隐藏开发调试菜单
-                    showDivider = false
-                )
+            // ===== 关于析盘：紧凑黑曜石液态玻璃展示卡（保留长按打开隐藏开发调试菜单） =====
+            @OptIn(ExperimentalFoundationApi::class)
+            run {
+                val aboutInteraction = remember { MutableInteractionSource() }
+                val aboutShape = RoundedCornerShape(22.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .obsidianSpringPress(aboutInteraction)
+                        .liquidGlassSurface(
+                            shape = aboutShape,
+                            elevated = true,
+                            accentTint = palette.accentPrimary,
+                            borderWidth = 0.95.dp,
+                            highlightBoost = 1.15f
+                        )
+                        .combinedClickable(
+                            interactionSource = aboutInteraction,
+                            indication = null,
+                            onClick = onAboutClick,
+                            onLongClick = { showDevMenu = true }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("settings_about_card"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .liquidGlassPill(
+                                shape = RoundedCornerShape(14.dp),
+                                accentTint = palette.accentPrimary,
+                                selected = true
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = palette.accentPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "关于析盘 · YUNX",
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "版本信息、支持平台与架构说明（长按进入调试）",
+                            fontSize = 12.sp,
+                            color = palette.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .liquidGlassPill(CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.inkSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1420,5 +1584,105 @@ private fun speedLimitText(bps: Long): String {
         if (mb >= 10) String.format("%.0f MB/s", mb) else String.format("%.1f MB/s", mb)
     } else {
         "${bps / 1024} KB/s"
+    }
+}
+
+/**
+ * 设置页 2x2 空间 Bento 快捷液态玻璃磁贴：
+ * 图标晶体基座 + 等宽遥测指标胶囊 + 标题说明 + 弹簧按压回弹。
+ */
+@Composable
+private fun SettingsBentoTile(
+    title: String,
+    subtitle: String,
+    metricBadge: String,
+    icon: ImageVector,
+    accent: Color,
+    useLens: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalObsidianPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val tileShape = RoundedCornerShape(22.dp)
+
+    Column(
+        modifier = modifier
+            .heightIn(min = 122.dp)
+            .obsidianSpringPress(interaction, pressedScale = 0.96f)
+            .obsidianGlassCard(
+                shape = tileShape,
+                elevated = useLens,
+                useLens = useLens,
+                accentTint = accent
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(12.dp),
+                        accentTint = accent,
+                        selected = true
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .liquidGlassPill(
+                        accentTint = accent,
+                        selected = false
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = metricBadge,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Column {
+            Text(
+                text = title,
+                fontFamily = SpaceGroteskFontFamily,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontSize = 11.5.sp,
+                color = palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

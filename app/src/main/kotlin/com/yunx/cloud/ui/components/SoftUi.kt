@@ -44,7 +44,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,7 +80,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /* ============================================================================
- * 析盘光学解析组件（完整保留 SoftUi 导出名称，彻底替换为黑曜石冷银冰川青体系）
+ * 析盘液态玻璃核心交互组件（零静止 GPU 空转 + 全液态玻璃表面）
  * ============================================================================ */
 
 internal val BrandVioletStart = GlacialCyanGlow
@@ -110,7 +109,7 @@ internal fun Modifier.softShadow(
     spotColor = spot
 )
 
-/* ========== 建筑光学折射棱镜插画（无表情化，精密几何动态光环） ========== */
+/* ========== 建筑光学折射棱镜插画（按需扫描驱动：静止零消耗，解析态全速旋转光环） ========== */
 
 @Composable
 fun SoftHeroIllustration(
@@ -118,49 +117,64 @@ fun SoftHeroIllustration(
     scanning: Boolean = false
 ) {
     val palette = LocalObsidianPalette.current
-    val transition = rememberInfiniteTransition(label = "obsidianPrism")
-    val orbitAngle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (scanning) 2400 else 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitAngle"
-    )
-    val counterOrbit by transition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (scanning) 3400 else 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "counterOrbit"
-    )
-    val breath by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (scanning) 900 else 3200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breath"
-    )
+    val orbitAngle: Float
+    val counterOrbit: Float
+    val breath: Float
+    if (scanning) {
+        val transition = rememberInfiniteTransition(label = "obsidianPrismScan")
+        orbitAngle = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orbitAngle"
+        ).value
+        counterOrbit = transition.animateFloat(
+            initialValue = 360f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "counterOrbit"
+        ).value
+        breath = transition.animateFloat(
+            initialValue = 0.90f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "breath"
+        ).value
+    } else {
+        orbitAngle = 28f
+        counterOrbit = 210f
+        breath = 1f
+    }
 
     Box(
-        modifier = modifier.size(88.dp),
+        modifier = modifier
+            .size(76.dp)
+            .liquidGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                elevated = true,
+                accentTint = palette.accentPrimary,
+                highlightBoost = 1.25f
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             val radius = size.minDimension / 2f
 
-            // 1) 柔和核心冰川青光晕
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.accentPrimary.copy(alpha = if (scanning) 0.34f else 0.20f),
+                        palette.accentPrimary.copy(alpha = if (scanning) 0.38f else 0.24f),
                         Color.Transparent
                     ),
                     center = Offset(cx, cy),
@@ -170,14 +184,12 @@ fun SoftHeroIllustration(
                 center = Offset(cx, cy)
             )
 
-            // 2) 外层精密刻度虚环
-            val outerR = radius * 0.90f
-            for (i in 0 until 24) {
-                val deg = i * 15f
-                val rad = deg * PI / 180.0
-                val innerTick = if (i % 6 == 0) outerR - 5.dp.toPx() else outerR - 2.5.dp.toPx()
+            val outerR = radius * 0.92f
+            for (i in 0 until 20) {
+                val rad = (i * 18f) * PI / 180.0
+                val innerTick = if (i % 5 == 0) outerR - 4.5.dp.toPx() else outerR - 2.dp.toPx()
                 drawLine(
-                    color = if (i % 6 == 0) palette.fresnelHighlight.copy(alpha = 0.7f) else palette.hairline,
+                    color = if (i % 5 == 0) palette.fresnelHighlight.copy(alpha = 0.72f) else palette.hairline,
                     start = Offset(
                         cx + (innerTick * cos(rad)).toFloat(),
                         cy + (innerTick * sin(rad)).toFloat()
@@ -186,59 +198,47 @@ fun SoftHeroIllustration(
                         cx + (outerR * cos(rad)).toFloat(),
                         cy + (outerR * sin(rad)).toFloat()
                     ),
-                    strokeWidth = if (i % 6 == 0) 1.2.dp.toPx() else 0.8.dp.toPx(),
+                    strokeWidth = if (i % 5 == 0) 1.1.dp.toPx() else 0.7.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
 
-            // 3) 顺时针旋转冰川青折射扫描弧
             rotate(degrees = orbitAngle, pivot = Offset(cx, cy)) {
-                val arcInset = radius * 0.20f
+                val arcInset = radius * 0.18f
                 val arcSize = Size((radius - arcInset) * 2f, (radius - arcInset) * 2f)
                 drawArc(
                     brush = Brush.sweepGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.45f to palette.accentPrimary.copy(alpha = 0.25f),
-                            0.78f to palette.accentPrimary,
+                            0.45f to palette.accentPrimary.copy(alpha = 0.28f),
+                            0.80f to palette.accentPrimary,
                             1.0f to Color.White
                         ),
                         center = Offset(cx, cy)
                     ),
                     startAngle = 0f,
-                    sweepAngle = 210f,
+                    sweepAngle = 200f,
                     useCenter = false,
                     topLeft = Offset(cx - (radius - arcInset), cy - (radius - arcInset)),
                     size = arcSize,
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            // 4) 逆时针冷银内环
             rotate(degrees = counterOrbit, pivot = Offset(cx, cy)) {
                 val innerR = radius * 0.56f
                 drawArc(
-                    color = palette.fresnelHighlight.copy(alpha = 0.55f),
+                    color = palette.fresnelHighlight.copy(alpha = 0.58f),
                     startAngle = 30f,
                     sweepAngle = 110f,
                     useCenter = false,
                     topLeft = Offset(cx - innerR, cy - innerR),
                     size = Size(innerR * 2f, innerR * 2f),
-                    style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = palette.accentPrimary.copy(alpha = 0.45f),
-                    startAngle = 210f,
-                    sweepAngle = 80f,
-                    useCenter = false,
-                    topLeft = Offset(cx - innerR, cy - innerR),
-                    size = Size(innerR * 2f, innerR * 2f),
-                    style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            // 5) 中心黑曜石八面切面晶体棱镜
-            val pSize = radius * 0.36f
+            val pSize = radius * 0.38f
             val diamond = Path().apply {
                 moveTo(cx, cy - pSize)
                 lineTo(cx + pSize * 0.86f, cy)
@@ -250,9 +250,9 @@ fun SoftHeroIllustration(
                 path = diamond,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (palette.isDark) 0.28f else 0.9f),
-                        palette.accentPrimary.copy(alpha = 0.36f),
-                        palette.canvasDeep.copy(alpha = 0.85f)
+                        Color.White.copy(alpha = if (palette.isDark) 0.34f else 0.92f),
+                        palette.accentPrimary.copy(alpha = 0.42f),
+                        palette.canvasDeep.copy(alpha = 0.82f)
                     ),
                     start = Offset(cx - pSize, cy - pSize),
                     end = Offset(cx + pSize, cy + pSize)
@@ -262,31 +262,24 @@ fun SoftHeroIllustration(
                 path = diamond,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.9f),
+                        Color.White.copy(alpha = 0.92f),
                         palette.accentPrimary,
                         palette.fresnelSoftEdge
                     )
                 ),
-                style = Stroke(width = 1.3.dp.toPx())
+                style = Stroke(width = 1.25.dp.toPx())
             )
-            // 晶体切面内棱线
             drawLine(
                 color = Color.White.copy(alpha = 0.55f),
                 start = Offset(cx, cy - pSize),
                 end = Offset(cx, cy + pSize),
-                strokeWidth = 0.8.dp.toPx()
-            )
-            drawLine(
-                color = palette.accentPrimary.copy(alpha = 0.55f),
-                start = Offset(cx - pSize * 0.86f, cy),
-                end = Offset(cx + pSize * 0.86f, cy),
-                strokeWidth = 0.8.dp.toPx()
+                strokeWidth = 0.75.dp.toPx()
             )
         }
     }
 }
 
-/* ========== 光学凹槽输入域：聚焦冰川青边缘光晕 ========== */
+/* ========== 液态玻璃光学输入槽：通透晶体凹槽 + 聚焦冰川青高光边 ========== */
 
 @Composable
 fun SoftInputField(
@@ -305,16 +298,10 @@ fun SoftInputField(
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = if (palette.isDark) Color(0x9E070B12) else SoftInputBgLight
     val borderColor by animateColorAsState(
-        targetValue = if (focused) palette.accentPrimary else palette.hairline,
+        targetValue = if (focused) palette.accentPrimary else Color.Transparent,
         animationSpec = NativeSpringColorSoft,
         label = "fieldBorder"
-    )
-    val borderWidth by animateFloatAsState(
-        targetValue = if (focused) 1.4f else 0.85f,
-        animationSpec = NativeSpringSoft,
-        label = "fieldBorderWidth"
     )
 
     BasicTextField(
@@ -338,9 +325,17 @@ fun SoftInputField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(SoftFieldShape)
-                    .background(bg)
-                    .border(borderWidth.dp, borderColor, SoftFieldShape)
+                    .liquidGlassSurface(
+                        shape = SoftFieldShape,
+                        elevated = focused,
+                        accentTint = if (focused) palette.accentPrimary else null,
+                        borderWidth = if (focused) 1.25.dp else 0.8.dp,
+                        highlightBoost = if (focused) 1.35f else 0.9f
+                    )
+                    .then(
+                        if (focused) Modifier.border(1.2.dp, borderColor, SoftFieldShape)
+                        else Modifier
+                    )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -348,7 +343,7 @@ fun SoftInputField(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 46.dp)
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 11.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (value.isEmpty()) {
@@ -368,7 +363,7 @@ fun SoftInputField(
     )
 }
 
-/* ========== 主执行光刃按钮：冰川青金属渐变 + 加载扫光微交互 ========== */
+/* ========== 主执行液态玻璃光刃按钮：晶体冰川青渐变 + 按需加载扫光 ========== */
 
 @Composable
 fun SoftGradientButton(
@@ -383,28 +378,35 @@ fun SoftGradientButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.972f else 1f,
+        targetValue = if (pressed && enabled) 0.970f else 1f,
         animationSpec = NativeSpring,
         label = "buttonScale"
     )
-    val sweepTransition = rememberInfiniteTransition(label = "scanSweep")
-    val sweepProgress by sweepTransition.animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepX"
-    )
 
-    val gradient = Brush.horizontalGradient(
-        colors = listOf(
-            palette.accentPrimary,
-            GlacialCyanDeep,
-            GlacialCobalt
+    val sweepProgress = if (loading) {
+        val sweepTransition = rememberInfiniteTransition(label = "scanSweep")
+        sweepTransition.animateFloat(
+            initialValue = -0.3f,
+            targetValue = 1.3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sweepX"
+        ).value
+    } else {
+        -1f
+    }
+
+    val gradient = remember(palette.accentPrimary) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                palette.accentPrimary.copy(alpha = 0.92f),
+                GlacialCyanDeep.copy(alpha = 0.94f),
+                GlacialCobalt.copy(alpha = 0.92f)
+            )
         )
-    )
+    }
     val shape = RoundedCornerShape(18.dp)
 
     Box(
@@ -417,19 +419,19 @@ fun SoftGradientButton(
             }
             .softShadow(
                 shape = shape,
-                elevation = if (enabled) 14.dp else 0.dp,
-                ambient = Color.Black.copy(alpha = 0.4f),
-                spot = palette.accentPrimary.copy(alpha = 0.35f)
+                elevation = if (enabled) 12.dp else 0.dp,
+                ambient = Color.Black.copy(alpha = 0.38f),
+                spot = palette.accentPrimary.copy(alpha = 0.34f)
             )
             .clip(shape)
             .background(gradient)
             .border(
-                width = 0.9.dp,
+                width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        palette.accentGlow.copy(alpha = 0.25f),
-                        Color.Transparent
+                        Color.White.copy(alpha = 0.72f),
+                        palette.accentGlow.copy(alpha = 0.32f),
+                        Color.White.copy(alpha = 0.14f)
                     )
                 ),
                 shape = shape
@@ -442,7 +444,19 @@ fun SoftGradientButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // 解析加载态：动态高光扫描光束划过按钮表面
+        // 顶部液态高光反射弧膜
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(minHeight * 0.48f)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+                    )
+                )
+        )
+
         if (loading) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val beamW = size.width * 0.38f
@@ -451,7 +465,7 @@ fun SoftGradientButton(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.32f),
+                            Color.White.copy(alpha = 0.34f),
                             Color.Transparent
                         ),
                         startX = centerX - beamW / 2f,
@@ -494,7 +508,7 @@ fun SoftGradientButton(
     }
 }
 
-/* ========== 兼容低版本悬浮底部导航 ========== */
+/* ========== 兼容低版本悬浮底部液态玻璃导航 ========== */
 
 private val SoftBarShape = RoundedCornerShape(32.dp)
 
@@ -504,30 +518,29 @@ fun SoftBottomBar(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalObsidianPalette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Surface(
-            shape = SoftBarShape,
-            color = palette.glassSurfaceElevated,
-            shadowElevation = 10.dp,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fresnelRim(SoftBarShape, width = 0.9.dp)
+                .height(64.dp)
+                .liquidGlassSurface(
+                    shape = SoftBarShape,
+                    elevated = true,
+                    highlightBoost = 1.25f
+                )
         ) {
-            Row(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                MainTab.values().forEach { tab ->
-                    SoftTabItem(
-                        selected = currentTab == tab,
-                        tab = tab,
-                        onClick = { onTabSelected(tab) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            MainTab.values().forEach { tab ->
+                SoftTabItem(
+                    selected = currentTab == tab,
+                    tab = tab,
+                    onClick = { onTabSelected(tab) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -541,11 +554,6 @@ private fun SoftTabItem(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalObsidianPalette.current
-    val highlight by animateColorAsState(
-        targetValue = if (selected) palette.accentPrimary.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = NativeSpringColorSoft,
-        label = "tabBadge"
-    )
     val iconTint by animateColorAsState(
         targetValue = if (selected) palette.accentPrimary else palette.inkSecondary,
         animationSpec = NativeSpringColorSoft,
@@ -567,8 +575,17 @@ private fun SoftTabItem(
         Box(
             modifier = Modifier
                 .size(width = 48.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(highlight),
+                .then(
+                    if (selected) {
+                        Modifier.liquidGlassPill(
+                            shape = RoundedCornerShape(14.dp),
+                            accentTint = palette.accentPrimary,
+                            selected = true
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(

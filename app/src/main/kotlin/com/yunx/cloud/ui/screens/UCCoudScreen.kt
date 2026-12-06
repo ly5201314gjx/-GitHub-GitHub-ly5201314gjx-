@@ -108,8 +108,6 @@ fun UCCoudScreen(
             viewModel.back()
         } else onExit()
     }
-    // 文件列表滚动状态（返回顶部按钮用）
-    val listState = rememberLazyListState()
     // 文件操作弹窗步骤
     var showActionSheet by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -183,7 +181,9 @@ fun UCCoudScreen(
                     }
                 }
 
-                is UCCloudUiState.Loaded -> Box(modifier = Modifier.fillMaxSize()) {
+                is UCCloudUiState.Loaded -> {
+                    val listState = rememberLazyListState()
+                    Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         // 网盘内搜索框（固定显示在顶部，不随列表滚动；多选模式下隐藏，避免与批量操作冲突）
                         if (!viewModel.multiSelectMode) {
@@ -369,6 +369,7 @@ fun UCCoudScreen(
                             )
                         )
                     }
+                }
                 }
             }
         }

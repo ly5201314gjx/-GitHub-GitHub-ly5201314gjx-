@@ -595,19 +595,10 @@ internal fun IosPillButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        tint.copy(alpha = if (enabled) 0.95f else 0.38f),
-                        tint.copy(alpha = if (enabled) 0.78f else 0.30f)
-                    )
-                )
-            )
-            .border(
-                width = 0.75.dp,
-                color = palette.fresnelHighlight.copy(alpha = if (enabled) 0.55f else 0.15f),
-                shape = CircleShape
+            .liquidGlassPill(
+                shape = CircleShape,
+                accentTint = tint,
+                selected = enabled
             )
             .clickable(
                 enabled = enabled,
@@ -623,7 +614,7 @@ internal fun IosPillButton(
             fontFamily = InterFontFamily,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = onTintColor,
+            color = if (enabled) tint else palette.inkMuted,
             maxLines = 1
         )
     }
@@ -776,20 +767,24 @@ internal fun IosTextField(
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = if (palette.isDark) Color(0x88070B12) else Color(0xEBF1F5F9)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) palette.accentPrimary else palette.hairline,
+        targetValue = if (focused) palette.accentPrimary else Color.Transparent,
         animationSpec = NativeSpringColorSoft,
         label = "iosFieldBorder"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(bg)
-            .border(if (focused) 1.25.dp else 0.8.dp, borderColor, shape)
+            .liquidGlassSurface(
+                shape = shape,
+                elevated = focused,
+                accentTint = if (focused) palette.accentPrimary else null,
+                borderWidth = if (focused) 1.2.dp else 0.85.dp,
+                highlightBoost = if (focused) 1.3f else 0.95f
+            )
+            .then(if (focused) Modifier.border(1.1.dp, borderColor, shape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         BasicTextField(
@@ -805,7 +800,7 @@ internal fun IosTextField(
             ),
             cursorBrush = SolidColor(palette.accentPrimary),
             decorationBox = { innerTextField ->
-                Box {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(
                             text = placeholder,
@@ -833,21 +828,25 @@ internal fun IosSearchField(
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = if (palette.isDark) Color(0x990A101A) else Color(0xEBF1F5F9)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) palette.accentPrimary else palette.hairline,
+        targetValue = if (focused) palette.accentPrimary else Color.Transparent,
         animationSpec = NativeSpringColorSoft,
         label = "iosSearchBorder"
     )
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(bg)
-            .border(if (focused) 1.25.dp else 0.8.dp, borderColor, shape)
-            .padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            .liquidGlassSurface(
+                shape = shape,
+                elevated = focused,
+                accentTint = if (focused) palette.accentPrimary else null,
+                borderWidth = if (focused) 1.2.dp else 0.85.dp,
+                highlightBoost = if (focused) 1.3f else 1.0f
+            )
+            .then(if (focused) Modifier.border(1.1.dp, borderColor, shape) else Modifier)
+            .padding(start = 13.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -869,7 +868,7 @@ internal fun IosSearchField(
             ),
             cursorBrush = SolidColor(palette.accentPrimary),
             decorationBox = { innerTextField ->
-                Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
                         Text(
                             text = placeholder,
@@ -908,20 +907,24 @@ internal fun IosPasswordField(
     var visible by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = if (palette.isDark) Color(0x88070B12) else Color(0xEBF1F5F9)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) palette.accentPrimary else palette.hairline,
+        targetValue = if (focused) palette.accentPrimary else Color.Transparent,
         animationSpec = NativeSpringColorSoft,
         label = "iosPassBorder"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(bg)
-            .border(if (focused) 1.25.dp else 0.8.dp, borderColor, shape)
+            .liquidGlassSurface(
+                shape = shape,
+                elevated = focused,
+                accentTint = if (focused) palette.accentPrimary else null,
+                borderWidth = if (focused) 1.2.dp else 0.85.dp,
+                highlightBoost = if (focused) 1.3f else 0.95f
+            )
+            .then(if (focused) Modifier.border(1.1.dp, borderColor, shape) else Modifier)
             .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -941,7 +944,7 @@ internal fun IosPasswordField(
             ),
             cursorBrush = SolidColor(palette.accentPrimary),
             decorationBox = { innerTextField ->
-                Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(
                             text = placeholder,
@@ -978,20 +981,24 @@ internal fun IosMultilineTextField(
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = if (palette.isDark) Color(0x88070B12) else Color(0xEBF1F5F9)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) palette.accentPrimary else palette.hairline,
+        targetValue = if (focused) palette.accentPrimary else Color.Transparent,
         animationSpec = NativeSpringColorSoft,
         label = "iosMultiBorder"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(bg)
-            .border(if (focused) 1.25.dp else 0.8.dp, borderColor, shape)
+            .liquidGlassSurface(
+                shape = shape,
+                elevated = focused,
+                accentTint = if (focused) palette.accentPrimary else null,
+                borderWidth = if (focused) 1.2.dp else 0.85.dp,
+                highlightBoost = if (focused) 1.3f else 0.95f
+            )
+            .then(if (focused) Modifier.border(1.1.dp, borderColor, shape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         BasicTextField(
@@ -1008,7 +1015,7 @@ internal fun IosMultilineTextField(
             minLines = minLines,
             maxLines = maxLines,
             decorationBox = { innerTextField ->
-                Box {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(
                             text = placeholder,
@@ -1081,26 +1088,15 @@ internal fun IosSegmentedControl(
 ) {
     val palette = LocalObsidianPalette.current
     val haptic = LocalHapticFeedback.current
-    val bg = if (palette.isDark) Color(0x990A101A) else Color(0xFFE2E8F0)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
-            .border(0.75.dp, palette.hairline, RoundedCornerShape(14.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .liquidGlassSurface(shape = shape, elevated = false)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
-            val selectedBg by animateColorAsState(
-                targetValue = if (selected) {
-                    if (palette.isDark) Color(0xFF1D2B3E) else Color.White
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = NativeSpringColorSoft,
-                label = "iosSegBg"
-            )
             val textColor by animateColorAsState(
                 targetValue = if (selected) {
                     if (palette.isDark) tint else palette.inkPrimary
@@ -1113,17 +1109,15 @@ internal fun IosSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(selectedBg)
                     .then(
                         if (selected) {
-                            Modifier.border(
-                                0.75.dp,
-                                palette.fresnelHighlight.copy(alpha = if (palette.isDark) 0.35f else 0.7f),
-                                RoundedCornerShape(11.dp)
+                            Modifier.liquidGlassPill(
+                                shape = RoundedCornerShape(12.dp),
+                                accentTint = tint,
+                                selected = true
                             )
                         } else {
-                            Modifier
+                            Modifier.clip(RoundedCornerShape(12.dp))
                         }
                     )
                     .clickable(
@@ -1151,7 +1145,7 @@ internal fun IosSegmentedControl(
     }
 }
 
-/* ========== 黑曜石晶体弹窗（Alert） ========== */
+/* ========== 黑曜石液态玻璃晶体弹窗（Alert） ========== */
 
 internal enum class IosButtonStyle { Default, Destructive }
 
@@ -1170,28 +1164,25 @@ internal fun IosAlertDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val palette = LocalObsidianPalette.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(26.dp)
     Dialog(onDismissRequest = onDismissRequest) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 12.dp)
                 .shadow(
                     elevation = 24.dp,
                     shape = shape,
                     ambientColor = Color.Black.copy(alpha = 0.55f),
-                    spotColor = palette.accentPrimary.copy(alpha = 0.16f)
+                    spotColor = palette.accentPrimary.copy(alpha = 0.18f)
                 )
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            palette.glassSurfaceElevated,
-                            palette.glassSurfaceDense
-                        )
-                    )
+                .liquidGlassSurface(
+                    shape = shape,
+                    elevated = true,
+                    accentTint = palette.accentPrimary,
+                    borderWidth = 1.05.dp,
+                    highlightBoost = 1.32f
                 )
-                .fresnelRim(shape, width = 1.dp, highlightBoost = 1.2f)
                 .padding(horizontal = 20.dp, vertical = 22.dp)
         ) {
             title?.let {
@@ -1317,28 +1308,35 @@ internal fun IosBottomSheet(
 ) {
     val palette = LocalObsidianPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = palette.glassSurfaceDense,
+        shape = sheetShape,
+        containerColor = Color.Transparent,
         contentColor = palette.inkPrimary,
-        scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.62f else 0.35f),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .size(width = 42.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(palette.fresnelHighlight.copy(alpha = 0.65f))
-            )
-        }
+        scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.64f else 0.36f),
+        dragHandle = null
     ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp)
+                .liquidGlassSurface(
+                    shape = sheetShape,
+                    elevated = true,
+                    borderWidth = 1.dp,
+                    highlightBoost = 1.18f
+                )
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 32.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 14.dp)
+                    .size(width = 44.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(palette.fresnelHighlight.copy(alpha = 0.72f))
+            )
             content()
         }
     }
@@ -1476,9 +1474,11 @@ internal fun IosBlockButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(shape)
-            .background(bg)
-            .border(0.75.dp, tint.copy(alpha = if (enabled) 0.35f else 0.15f), shape)
+            .liquidGlassPill(
+                shape = shape,
+                accentTint = tint,
+                selected = enabled
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,

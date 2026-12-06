@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +38,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
@@ -108,6 +111,8 @@ import com.yunx.cloud.ui.components.SoftInputField
 import com.yunx.cloud.ui.components.iosLabelColor
 import com.yunx.cloud.ui.components.iosPressColor
 import com.yunx.cloud.ui.components.iosSecondaryLabelColor
+import com.yunx.cloud.ui.components.liquidGlassPill
+import com.yunx.cloud.ui.components.liquidGlassSurface
 import com.yunx.cloud.ui.components.obsidianGlassCard
 import com.yunx.cloud.ui.components.obsidianSpringPress
 import com.yunx.cloud.ui.resolve.DownloadLinkDialog
@@ -435,15 +440,26 @@ private fun ResolveInputContent(
     onClearHistory: () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
+    val context = LocalContext.current
     val isLoading = state is ResolveUiState.Loading
     val scrollState = rememberScrollState()
     val parallax = LocalScrollParallax.current
     val detectedPlatform = remember(link) { ShareLinkParser.parse(link)?.platform }
     var historyExpanded by rememberSaveable { mutableStateOf(true) }
 
-    // 滚动视差实时驱动底层黑曜石光场流动
     LaunchedEffect(scrollState.value) {
         parallax?.offsetPx?.floatValue = scrollState.value.toFloat()
+    }
+
+    val supportedMatrix = remember {
+        listOf(
+            "QUARK" to "夸克",
+            "UC" to "UC",
+            "XUNLEI" to "迅雷",
+            "BAIDU" to "百度",
+            "C139" to "139",
+            "PAN123" to "123"
+        )
     }
 
     Column(
@@ -454,61 +470,100 @@ private fun ResolveInputContent(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== 1. 建筑感主视觉头图：空间排版 + 动态光学折射棱镜 =====
+        // ===== 1. 建筑感主视觉头图 + 静态晶体棱镜徽标 =====
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "LINK PARSER // 01",
+                    text = "OPTICAL ENGINE // 01",
                     style = YunXTextStyles.MicroSectionHeader,
                     color = palette.accentPrimary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = "云端链路解析",
                     style = MaterialTheme.typography.headlineLarge,
                     color = palette.inkPrimary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "支持夸克 · UC · 迅雷 · 百度 · 139 · 123 直链提取与分片加速",
+                    text = "全平台直链解析 · 多线程分片极速引擎",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary,
-                    lineHeight = 18.sp
+                    color = palette.inkSecondary
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             SoftHeroIllustration(scanning = isLoading)
         }
 
-        // ===== 2. 统一液态玻璃解析中枢面板（实时折射底层流动光斑） =====
+        // ===== 2. 支持平台光学液态玻璃矩阵条（粘贴链接时自动点亮对应平台） =====
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            supportedMatrix.forEach { (code, label) ->
+                val isDetected = detectedPlatform?.name == code
+                val fg = platformFg(code)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .liquidGlassPill(
+                            shape = CircleShape,
+                            accentTint = fg,
+                            selected = isDetected
+                        )
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (isDetected) fg else fg.copy(alpha = 0.65f))
+                    )
+                    Text(
+                        text = label,
+                        style = YunXTextStyles.TelemetryCaption,
+                        fontSize = 11.sp,
+                        fontWeight = if (isDetected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isDetected) fg else palette.inkSecondary
+                    )
+                }
+            }
+        }
+
+        // ===== 3. 主控液态玻璃解析驾驶舱（Tier-1 轻量实时光学折射 + 舱内一键粘贴） =====
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .obsidianGlassCard(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(28.dp),
                     elevated = true,
                     useLens = true,
-                    interactive = true
+                    interactive = true,
+                    accentTint = detectedPlatform?.let { platformFg(it.name) } ?: palette.accentPrimary
                 )
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            // 面板顶栏：输入域标识 + 自动识别到的平台光学徽章
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.accentPrimary.copy(alpha = 0.15f))
-                        .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                        .size(36.dp)
+                        .liquidGlassPill(
+                            shape = RoundedCornerShape(12.dp),
+                            accentTint = palette.accentPrimary,
+                            selected = true
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -521,41 +576,61 @@ private fun ResolveInputContent(
                 Spacer(modifier = Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "分享链接与提取码",
+                        text = "链路输入驾驶舱",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.inkPrimary
                     )
                     Text(
-                        text = "粘贴含提取码口令可自动识别分离",
+                        text = "支持口令自动提取链接与提取码",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary
                     )
                 }
-                AnimatedVisibility(
-                    visible = detectedPlatform != null,
-                    enter = fadeIn(NativeSpringSoft) + scaleIn(NativeSpring, initialScale = 0.8f),
-                    exit = fadeOut(NativeSpringSoft) + scaleOut(NativeSpringSoft, targetScale = 0.8f)
+                // 舱内一键粘贴液态玻璃胶囊
+                val pasteInteraction = remember { MutableInteractionSource() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .obsidianSpringPress(pasteInteraction, pressedScale = 0.92f)
+                        .liquidGlassPill(
+                            shape = CircleShape,
+                            accentTint = palette.accentPrimary,
+                            selected = true
+                        )
+                        .clickable(
+                            interactionSource = pasteInteraction,
+                            indication = null,
+                            onClick = {
+                                val clip = readClipboardSafely(context)?.trim()
+                                if (!clip.isNullOrBlank()) {
+                                    onLinkChange(clip)
+                                    ShareLinkParser.parse(clip)?.pwd?.let { onPwdChange(it) }
+                                    SnackbarController.show("已从剪贴板载入链路")
+                                } else {
+                                    SnackbarController.show("剪贴板为空")
+                                }
+                            }
+                        )
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                        .testTag("resolve_paste_button")
                 ) {
-                    detectedPlatform?.let { platform ->
-                        val fg = platformFg(platform.name)
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(fg.copy(alpha = 0.16f))
-                                .border(0.75.dp, fg.copy(alpha = 0.4f), CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = platformShort(platform.name),
-                                style = YunXTextStyles.TelemetryCaption,
-                                color = fg
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ContentPaste,
+                        contentDescription = "粘贴链接",
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "粘贴",
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accentPrimary
+                    )
                 }
             }
 
-            // 分享链接输入框
             SoftInputField(
                 value = link,
                 onValueChange = onLinkChange,
@@ -578,7 +653,6 @@ private fun ResolveInputContent(
                 } else null
             )
 
-            // 提取码行（紧凑内嵌）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -586,9 +660,8 @@ private fun ResolveInputContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.hairline.copy(alpha = 0.45f)),
+                        .size(40.dp)
+                        .liquidGlassPill(shape = RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -601,7 +674,7 @@ private fun ResolveInputContent(
                 SoftInputField(
                     value = pwd,
                     onValueChange = onPwdChange,
-                    placeholder = "提取码（可选，粘贴时自动提取）",
+                    placeholder = "提取码（可选，粘贴自动分离）",
                     singleLine = true,
                     onImeAction = { viewModel.startResolve(link, pwd) },
                     modifier = Modifier
@@ -622,7 +695,6 @@ private fun ResolveInputContent(
                 )
             }
 
-            // 核心主执行按钮
             SoftGradientButton(
                 text = "开始解析链路",
                 loading = isLoading,
@@ -634,21 +706,25 @@ private fun ResolveInputContent(
             )
         }
 
-        // ===== 3. 悬浮扩展工具组（批量解析 / 网页链接提取） =====
+        // ===== 4. 2 列空间 Bento 扩展引擎磁贴（批量解析 / 网页自动嗅探） =====
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondaryActionButton(
+            BentoToolTile(
                 icon = Icons.Outlined.PlayArrow,
-                title = "批量解析",
-                subtitle = "多链路队列",
+                badge = "BATCH",
+                title = "批量解析引擎",
+                subtitle = "多链路并行排队取直链",
+                accent = palette.accentPrimary,
                 onClick = onBatchClick,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("batch_resolve_button")
             )
-            SecondaryActionButton(
+            BentoToolTile(
                 icon = Icons.Outlined.Public,
-                title = "网页提取",
-                subtitle = "自动嗅探",
+                badge = "SNIFFER",
+                title = "网页链接嗅探",
+                subtitle = "自动提取页面内网盘地址",
+                accent = OpticalViolet,
                 onClick = onWebClick,
                 modifier = Modifier
                     .weight(1f)
@@ -656,7 +732,7 @@ private fun ResolveInputContent(
             )
         }
 
-        // ===== 4. 解析错误光学警示卡 =====
+        // ===== 5. 解析错误光学警示卡 =====
         AnimatedVisibility(
             visible = state is ResolveUiState.Error,
             enter = fadeIn(NativeSpringSoft) + scaleIn(NativeSpring, initialScale = 0.96f),
@@ -667,10 +743,48 @@ private fun ResolveInputContent(
             }
         }
 
-        // ===== 5. 可折叠解析历史卡片组（叠层景深 + 弹簧展开收起） =====
+        // ===== 6. 横向精选最近解析液态玻璃卡片带 + 完整可折叠档案组 =====
         if (history.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "QUICK REPLAY // 最近解析",
+                        style = YunXTextStyles.MicroSectionHeader,
+                        color = palette.inkSecondary
+                    )
+                    Text(
+                        text = "${history.size} 条记录",
+                        style = YunXTextStyles.TelemetryCaption,
+                        color = palette.accentPrimary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    history.take(5).forEach { item ->
+                        QuickReplayGlassCard(
+                            h = item,
+                            onClick = { onReparse(item) },
+                            onCopy = {
+                                if (item.directUrl.isNotBlank()) onCopyDirect(item)
+                                else onCopyLink(item)
+                            }
+                        )
+                    }
+                }
+            }
+
             ObsidianCollapsibleCardGroup(
-                title = "解析历史",
+                title = "完整解析档案",
                 subtitle = "点击条目快速复现解析任务",
                 countBadge = "${history.size}",
                 icon = Icons.Outlined.History,
@@ -704,65 +818,176 @@ private fun ResolveInputContent(
             }
         }
 
-        // 底部安全留白，让滚动内容优雅穿行于悬浮磁吸液态玻璃导航坞之后
-        Spacer(modifier = Modifier.height(104.dp))
+        Spacer(modifier = Modifier.height(108.dp))
     }
 }
 
+/** 2 列空间 Bento 液态玻璃工具磁贴 */
 @Composable
-private fun SecondaryActionButton(
+private fun BentoToolTile(
     icon: ImageVector,
+    badge: String,
     title: String,
     subtitle: String,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(22.dp)
 
-    Row(
+    Column(
         modifier = modifier
             .obsidianSpringPress(interaction, pressedScale = 0.96f)
-            .obsidianGlassCard(shape = shape, useLens = false)
-            .clip(shape)
+            .liquidGlassSurface(
+                shape = shape,
+                elevated = false,
+                accentTint = accent
+            )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(palette.accentPrimary.copy(alpha = 0.14f))
-                .border(0.7.dp, palette.accentPrimary.copy(alpha = 0.3f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = palette.accentPrimary,
-                modifier = Modifier.size(18.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(12.dp),
+                        accentTint = accent,
+                        selected = true
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(7.dp),
+                        accentTint = accent,
+                        selected = false
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = badge,
+                    style = YunXTextStyles.MicroSectionHeader,
+                    fontSize = 9.sp,
+                    color = accent
+                )
+            }
         }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontFamily = InterFontFamily,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.inkPrimary,
-                maxLines = 1
-            )
+
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    fontFamily = InterFontFamily,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.inkPrimary,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = subtitle,
                 fontFamily = InterFontFamily,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 color = palette.inkSecondary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+/** 横向快启最近解析液态玻璃卡片 */
+@Composable
+private fun QuickReplayGlassCard(
+    h: ResolveHistoryEntity,
+    onClick: () -> Unit,
+    onCopy: () -> Unit
+) {
+    val palette = LocalObsidianPalette.current
+    val pFg = platformFg(h.platform)
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier = Modifier
+            .width(178.dp)
+            .obsidianSpringPress(interaction, pressedScale = 0.96f)
+            .liquidGlassSurface(
+                shape = RoundedCornerShape(20.dp),
+                elevated = false,
+                accentTint = pFg
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(8.dp),
+                        accentTint = pFg,
+                        selected = true
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = platformShort(h.platform),
+                    style = YunXTextStyles.TelemetryCaption,
+                    fontSize = 10.sp,
+                    color = pFg
+                )
+            }
+            IosIconButton(
+                icon = Icons.Outlined.ContentCopy,
+                tint = palette.inkSecondary,
+                onClick = onCopy,
+                size = 28.dp,
+                iconSize = 14.dp,
+                contentDescription = "复制链接"
+            )
+        }
+        Text(
+            text = if (h.success) h.title.ifBlank { "分享内容" } else "解析失败",
+            fontFamily = InterFontFamily,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = formatHistoryTime(h.createTime),
+            style = YunXTextStyles.TelemetryCaption,
+            fontSize = 10.5.sp,
+            color = palette.inkMuted
+        )
     }
 }
 

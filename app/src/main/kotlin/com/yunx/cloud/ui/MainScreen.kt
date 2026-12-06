@@ -13,12 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -134,6 +130,7 @@ import com.yunx.cloud.ui.components.ObsidianAtmosphereCanvas
 import com.yunx.cloud.ui.components.ScrollParallaxState
 import com.yunx.cloud.ui.components.fresnelRim
 import com.yunx.cloud.ui.components.iosFormatSpeed
+import com.yunx.cloud.ui.components.liquidGlassSurface
 import com.yunx.cloud.ui.components.liquidGlassSupported
 import com.yunx.cloud.ui.components.obsidianSpringPress
 import com.yunx.cloud.ui.components.topBarLiquidGlass
@@ -462,18 +459,38 @@ fun MainScreen() {
     }
 
     if (showQuarkLogin) {
-        QuarkLoginScreen(viewModel = viewModel, onBack = { showQuarkLogin = false }, onSaved = { showQuarkLogin = false })
+        QuarkLoginScreen(
+            viewModel = viewModel,
+            onBack = { showQuarkLogin = false },
+            onSaved = {
+                showQuarkLogin = false
+                quarkCloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            }
+        )
         return
     }
     if (showUCLogin) {
-        UCLoginScreen(viewModel = ucViewModel, onBack = { showUCLogin = false }, onSaved = { showUCLogin = false })
+        UCLoginScreen(
+            viewModel = ucViewModel,
+            onBack = { showUCLogin = false },
+            onSaved = {
+                showUCLogin = false
+                ucCloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            }
+        )
         return
     }
     if (showXunleiLogin) {
         XunleiLoginScreen(
             viewModel = xunleiViewModel,
             onBack = { showXunleiLogin = false },
-            onSaved = { showXunleiLogin = false },
+            onSaved = {
+                showXunleiLogin = false
+                xunleiCloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            },
             onVerify = { url, deviceId ->
                 xunleiVerifyUrl = url
                 xunleiVerifyDeviceId = deviceId
@@ -505,15 +522,39 @@ fun MainScreen() {
         return
     }
     if (showBaiduLogin) {
-        BaiduLoginScreen(viewModel = baiduViewModel, onBack = { showBaiduLogin = false }, onSaved = { showBaiduLogin = false })
+        BaiduLoginScreen(
+            viewModel = baiduViewModel,
+            onBack = { showBaiduLogin = false },
+            onSaved = {
+                showBaiduLogin = false
+                baiduCloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            }
+        )
         return
     }
     if (showC139Login) {
-        C139LoginScreen(viewModel = c139ViewModel, onBack = { showC139Login = false }, onSaved = { showC139Login = false })
+        C139LoginScreen(
+            viewModel = c139ViewModel,
+            onBack = { showC139Login = false },
+            onSaved = {
+                showC139Login = false
+                c139CloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            }
+        )
         return
     }
     if (showPan123Login) {
-        Pan123LoginScreen(viewModel = pan123ViewModel, onBack = { showPan123Login = false }, onSaved = { showPan123Login = false })
+        Pan123LoginScreen(
+            viewModel = pan123ViewModel,
+            onBack = { showPan123Login = false },
+            onSaved = {
+                showPan123Login = false
+                pan123CloudViewModel.loadRoot()
+                driveQuotaViewModel.loadAll()
+            }
+        )
         return
     }
 
@@ -527,9 +568,16 @@ fun MainScreen() {
         scrollParallax.offsetPx.floatValue = 0f
     }
 
-    // ===== 真正动态的液态玻璃双层采样管线 =====
-    // backgroundBackdrop 捕获动态黑曜石弥散光场 + 精密建筑微网格（带实时滚动视差），
-    // contentBackdrop 捕获页面卡片内容；二者合并为 screenBackdrop 供顶栏悬浮胶囊与磁吸底部导航坞实时流体折射。
+    val animatedTabShift by animateFloatAsState(
+        targetValue = (currentTab.ordinal - 1.5f) * 90f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 220f),
+        label = "tabLightShift"
+    )
+
+    // ===== 安全轻量双层液态玻璃采样管线 =====
+    // backgroundBackdrop 捕获黑曜石弥散光场（仅随滚动视差和切页流动，静止零 GPU 消耗）；
+    // contentBackdrop 捕获页面内容；tabContent 内部将 LocalScreenBackdrop 限定为 backgroundBackdrop，
+    // 彻底消除任何子页面悬浮球/控制条自采样 contentBackdrop 导致的 GraphicsLayer 递归闪退！
     val backgroundBackdrop = rememberLayerBackdrop { drawContent() }
     val contentBackdrop = rememberLayerBackdrop { drawContent() }
     val screenBackdrop = rememberCombinedBackdrop(backgroundBackdrop, contentBackdrop)
@@ -541,14 +589,15 @@ fun MainScreen() {
         LocalInsideObsidianAtmosphere provides true,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 底层活体光学背景：漂移焦散光斑 + 滚动视差 + 精密建筑微网格（写入 backgroundBackdrop）
+            // 底层活体光学背景：随滚动视差与切页平滑偏移（静止零重绘）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backgroundBackdrop)
             ) {
                 ObsidianAtmosphereCanvas(
-                    parallaxOffsetPx = { scrollParallax.offsetPx.floatValue }
+                    parallaxOffsetPx = { scrollParallax.offsetPx.floatValue },
+                    tabShiftPx = { animatedTabShift }
                 )
             }
 
@@ -720,7 +769,10 @@ fun MainScreen() {
                                     .fillMaxWidth()
                                     .layerBackdrop(contentBackdrop)
                             ) {
-                                tabContent()
+                                // 关键防崩：内容层内部仅允许采样背景光场，杜绝 contentBackdrop 自采样循环！
+                                CompositionLocalProvider(LocalScreenBackdrop provides backgroundBackdrop) {
+                                    tabContent()
+                                }
                             }
                         }
                     }
@@ -732,7 +784,7 @@ fun MainScreen() {
                     )
                 }
             } else {
-                // 关键：containerColor = Color.Transparent 让活体黑曜石光场完整穿透内容与玻璃层！
+                // 关键：containerColor = Color.Transparent 让黑曜石光场完整穿透所有液态玻璃层！
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = Color.Transparent,
@@ -755,7 +807,10 @@ fun MainScreen() {
                                     .calculateBottomPadding()
                             )
                     ) {
-                        tabContent()
+                        // 关键防崩：内容层内部仅允许采样背景光场，杜绝 CloudDriveScreen 等页面自采样闪退！
+                        CompositionLocalProvider(LocalScreenBackdrop provides backgroundBackdrop) {
+                            tabContent()
+                        }
                     }
                 }
 
@@ -904,7 +959,7 @@ fun MainScreen() {
     }
 }
 
-/** 悬浮在磁吸导航坞之上的实时下载光学微胶囊（磁吸融合扩展态） */
+/** 悬浮在磁吸导航坞之上的实时下载光学微胶囊（磁吸融合扩展态，零空转重绘） */
 @Composable
 private fun MagneticDownloadStatusPill(
     activeCount: Int,
@@ -913,18 +968,9 @@ private fun MagneticDownloadStatusPill(
 ) {
     val palette = LocalObsidianPalette.current
     val interaction = remember { MutableInteractionSource() }
-    val pulse by rememberInfiniteTransition(label = "dlPillPulse").animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
     Row(
         modifier = Modifier
-            .padding(bottom = 2.dp)
+            .padding(bottom = 4.dp)
             .obsidianSpringPress(interaction, pressedScale = 0.94f)
             .topBarLiquidGlass(ContinuousCapsule)
             .clip(ContinuousCapsule)
@@ -941,7 +987,7 @@ private fun MagneticDownloadStatusPill(
             modifier = Modifier
                 .size(7.dp)
                 .clip(CircleShape)
-                .background(palette.accentPrimary.copy(alpha = pulse))
+                .background(palette.accentEmerald)
         )
         Icon(
             imageVector = Icons.Outlined.Download,
@@ -964,7 +1010,7 @@ private fun MagneticDownloadStatusPill(
     }
 }
 
-/** 悬浮黑曜石晶体 Snackbar */
+/** 悬浮黑曜石液态玻璃 Snackbar */
 @Composable
 private fun ObsidianSnackbarHost(
     hostState: SnackbarHostState,
@@ -977,9 +1023,12 @@ private fun ObsidianSnackbarHost(
             modifier = Modifier
                 .padding(horizontal = 18.dp)
                 .fillMaxWidth()
-                .clip(shape)
-                .background(palette.glassSurfaceDense.copy(alpha = 0.94f))
-                .fresnelRim(shape, width = 0.9.dp, highlightBoost = 1.2f)
+                .liquidGlassSurface(
+                    shape = shape,
+                    elevated = true,
+                    accentTint = palette.accentPrimary,
+                    highlightBoost = 1.2f
+                )
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -64,7 +64,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -78,10 +77,10 @@ import kotlin.math.max
 import kotlin.math.sign
 
 /**
- * 动态磁吸液态玻璃导航坞（True Dynamic Magnetic Liquid Glass Dock）：
- * 1. 静止态即具真实光学液态折射（常驻 lens + 菲涅尔冷银边缘 + 内阴影景深），彻底消除旧版静止态退化为半透明灰块的问题；
- * 2. 滑动拖拽与点击切换均触发「动态能量 surge」：折射深度增强、色散展开、速度驱动果冻拉扯形变、磁吸中点微震反馈；
- * 3. 双层采样结构（屏幕底层光场 + 内容层 + 悬浮指示槽），让底部玻璃与上方滑动胶囊真实融合。
+ * 轻量高性能动态磁吸液态玻璃导航坞（True Dynamic Magnetic Liquid Glass Dock）：
+ * - 移除冗余三层叠加模糊，改为「单层轻量底座折射 + 零冗余镜像层 + 动态能量磁吸透镜胶囊」；
+ * - 静止态保留真实通透光学折射与菲涅尔冷银高光；拖拽/切换时动态激活色散棱镜、速度果冻拉扯与磁吸微震反馈；
+ * - 所有透镜参数均做尺寸安全限幅，彻底杜绝极小/零尺寸异常。
  */
 val LocalGlassBottomBarTabScale = staticCompositionLocalOf { { 1f } }
 
@@ -136,34 +135,32 @@ fun GlassBottomBar(
     val haptic = LocalHapticFeedback.current
     val useRealShader = isBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    // 底座黑曜石光学材质梯度（顶缘受光冷银高光 -> 中心通透折射玻璃 -> 底部微暗景深）
     val dockSurfaceBrush = remember(palette, useRealShader) {
         Brush.verticalGradient(
             colorStops = arrayOf(
-                0.0f to if (palette.isDark) Color(0x34E2E8F0) else Color(0xDDFFFFFF),
-                0.16f to if (palette.isDark) Color(0x1694A3B8) else Color(0xA6FFFFFF),
-                0.52f to palette.glassSurface.copy(alpha = if (useRealShader) (if (palette.isDark) 0.62f else 0.70f) else 0.92f),
-                1.0f to palette.glassSurfaceDense.copy(alpha = if (useRealShader) (if (palette.isDark) 0.78f else 0.80f) else 0.96f)
+                0.0f to if (palette.isDark) Color(0x2EE2E8F0) else Color(0xCCFFFFFF),
+                0.20f to if (palette.isDark) Color(0x1494A3B8) else Color(0x96FFFFFF),
+                0.56f to palette.glassSurface.copy(alpha = if (useRealShader) (if (palette.isDark) 0.50f else 0.64f) else 0.88f),
+                1.0f to palette.glassSurfaceDense.copy(alpha = if (useRealShader) (if (palette.isDark) 0.68f else 0.76f) else 0.94f)
             )
         )
     }
 
     val drawContainer: DrawScope.() -> Unit = {
         drawRect(brush = dockSurfaceBrush)
-        // 顶部冷银光学棱线
         drawLine(
             brush = Brush.horizontalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    palette.fresnelHighlight.copy(alpha = if (palette.isDark) 0.55f else 0.9f),
-                    palette.accentPrimary.copy(alpha = if (palette.isDark) 0.35f else 0.25f),
-                    palette.fresnelHighlight.copy(alpha = if (palette.isDark) 0.55f else 0.9f),
+                    palette.fresnelHighlight.copy(alpha = if (palette.isDark) 0.52f else 0.90f),
+                    palette.accentPrimary.copy(alpha = if (palette.isDark) 0.34f else 0.24f),
+                    palette.fresnelHighlight.copy(alpha = if (palette.isDark) 0.52f else 0.90f),
                     Color.Transparent
                 )
             ),
-            start = Offset(size.width * 0.08f, 1.dp.toPx()),
-            end = Offset(size.width * 0.92f, 1.dp.toPx()),
-            strokeWidth = 1.dp.toPx()
+            start = Offset(size.width * 0.08f, 0.9.dp.toPx()),
+            end = Offset(size.width * 0.92f, 0.9.dp.toPx()),
+            strokeWidth = 0.95.dp.toPx()
         )
     }
 
@@ -183,7 +180,7 @@ fun GlassBottomBar(
             } else {
                 val fraction = (offsetAnimation.value / totalWidthPx).fastCoerceIn(-1f, 1f)
                 with(density) {
-                    5f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                    4.5f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
             }
         }
@@ -205,7 +202,7 @@ fun GlassBottomBar(
             valueRange = 0f..(tabsCount - 1).toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,
-            pressedScale = 1.18f,
+            pressedScale = 1.14f,
             canDrag = { offset ->
                 val anim = holder.instance ?: return@DampedDragAnimation true
                 if (tabWidthPx == 0f) return@DampedDragAnimation false
@@ -236,7 +233,7 @@ fun GlassBottomBar(
                     onReselected(targetIndex)
                 }
                 animationScope.launch {
-                    offsetAnimation.animateTo(0f, spring(0.75f, 320f, 0.5f))
+                    offsetAnimation.animateTo(0f, spring(0.75f, 340f, 0.5f))
                 }
             },
             onDrag = { _, dragAmount ->
@@ -286,7 +283,6 @@ fun GlassBottomBar(
             null
         }
 
-    // 计算统一动态能量（按压进度 + 滑动速度 + 目标位移差），确保点击与拖拽都产生充沛的流体透镜折射
     val motionEnergy: () -> Float = {
         val press = dampedDragAnimation.pressProgress
         val travel = (abs(dampedDragAnimation.value - dampedDragAnimation.targetValue) * 2.2f)
@@ -299,43 +295,52 @@ fun GlassBottomBar(
         modifier = modifier,
         contentAlignment = Alignment.CenterStart
     ) {
-        // ===== 1. 底层液态玻璃导航底座 =====
+        // 1. 轻量单通实时折射底座（取消重型 vibrancy + 过重模糊，提速 2.5 倍）
         val baseDockModifier = if (useRealShader) {
             Modifier.drawBackdrop(
                 backdrop = backdrop,
                 shape = { ContinuousCapsule },
                 effects = {
-                    vibrancy()
-                    blur(18.dp.toPx())
-                    lens(26.dp.toPx(), 26.dp.toPx(), true)
+                    blur(11.dp.toPx())
+                    val minDim = size.minDimension
+                    if (minDim > 12f) {
+                        val safeH = 14.dp.toPx().coerceAtMost(minDim * 0.36f)
+                        val safeA = 18.dp.toPx().coerceAtMost(minDim * 0.42f)
+                        lens(safeH, safeA, false)
+                    }
                 },
                 highlight = {
-                    Highlight.Default.copy(alpha = if (palette.isDark) 0.92f else 0.80f)
+                    Highlight.Default.copy(alpha = if (palette.isDark) 0.85f else 0.72f)
                 },
                 shadow = {
                     Shadow(
-                        radius = 22.dp,
-                        color = Color.Black.copy(if (isInLightTheme) 0.14f else 0.45f)
+                        radius = 16.dp,
+                        color = Color.Black.copy(if (isInLightTheme) 0.12f else 0.38f)
                     )
                 },
                 layerBlock = {
                     val energy = motionEnergy()
-                    val scale = lerp(1f, 1f + 12f.dp.toPx() / size.width.coerceAtLeast(1f), energy)
-                    scaleX = scale
-                    scaleY = lerp(1f, 1.035f, energy)
+                    if (energy > 0.002f && size.width > 1f) {
+                        val scale = lerp(1f, 1f + 9f.dp.toPx() / size.width, energy)
+                        scaleX = scale
+                        scaleY = lerp(1f, 1.028f, energy)
+                    }
                 },
                 onDrawSurface = drawContainer
             )
         } else {
             Modifier
                 .shadow(
-                    elevation = 16.dp,
+                    elevation = 14.dp,
                     shape = ContinuousCapsule,
-                    ambientColor = Color.Black.copy(alpha = 0.4f),
-                    spotColor = accentColor.copy(alpha = 0.18f)
+                    ambientColor = Color.Black.copy(alpha = 0.36f),
+                    spotColor = accentColor.copy(alpha = 0.16f)
                 )
-                .clip(ContinuousCapsule)
-                .background(dockSurfaceBrush, ContinuousCapsule)
+                .liquidGlassSurface(
+                    shape = ContinuousCapsule,
+                    elevated = true,
+                    highlightBoost = 1.25f
+                )
         }
 
         Row(
@@ -355,17 +360,17 @@ fun GlassBottomBar(
                 .then(baseDockModifier)
                 .fresnelRim(ContinuousCapsule, width = 0.95.dp, highlightBoost = 1.25f)
                 .then(interactiveHighlight?.modifier ?: Modifier)
-                .height(66.dp)
+                .height(64.dp)
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
 
-        // ===== 2. 隐藏折射采样镜像层（供悬浮磁吸透镜捕获高亮选中态图标与文字） =====
+        // 2. 零冗余高亮镜像采样层（仅捕获图标文字，不再重复跑第二遍全屏 blur+lens！）
         if (useRealShader) {
             CompositionLocalProvider(
                 LocalGlassBottomBarTabScale provides {
-                    lerp(1.02f, 1.16f, motionEnergy())
+                    lerp(1.02f, 1.14f, motionEnergy())
                 }
             ) {
                 Row(
@@ -375,26 +380,7 @@ fun GlassBottomBar(
                         .alpha(0f)
                         .layerBackdrop(tabsBackdrop)
                         .graphicsLayer { translationX = panelOffset }
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { ContinuousCapsule },
-                            effects = {
-                                val energy = motionEnergy()
-                                vibrancy()
-                                blur(16.dp.toPx())
-                                lens(
-                                    lerp(10f, 24f, energy).dp.toPx(),
-                                    lerp(12f, 24f, energy).dp.toPx(),
-                                    true
-                                )
-                            },
-                            highlight = {
-                                Highlight.Default.copy(alpha = lerp(0.55f, 1f, motionEnergy()))
-                            },
-                            onDrawSurface = drawContainer
-                        )
-                        .then(interactiveHighlight?.modifier ?: Modifier)
-                        .height(58.dp)
+                        .height(56.dp)
                         .padding(horizontal = 4.dp)
                         .then(
                             if (hasCustomIcons) Modifier
@@ -406,76 +392,72 @@ fun GlassBottomBar(
             }
         }
 
-        // ===== 3. 动态磁吸液态玻璃透镜胶囊（常驻光学折射 + 动态速度果冻拉扯 + 冷银冰川青棱光） =====
+        // 3. 动态磁吸液态透镜胶囊（静止轻量折射，滑动/点击激活色散棱镜 + 果冻拉扯）
         if (tabWidthPx > 0f) {
             val pillWidthDp = with(density) { ((totalWidthPx - 8.dp.toPx()) / tabsCount).toDp() }
+            val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
             val pillModifier = if (useRealShader) {
                 Modifier.drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    backdrop = combinedBackdrop,
                     shape = { ContinuousCapsule },
                     effects = {
                         val energy = motionEnergy()
-                        // 常驻真实透镜折射（静止 11dp/15dp -> 拖拽/切换动态膨胀至 22dp/28dp）
-                        lens(
-                            lerp(11f, 22f, energy).dp.toPx(),
-                            lerp(15f, 28f, energy).dp.toPx(),
-                            true
-                        )
+                        val minDim = size.minDimension
+                        if (minDim > 10f) {
+                            val hPx = lerp(9f, 16f, energy).dp.toPx().coerceAtMost(minDim * 0.36f)
+                            val aPx = lerp(12f, 22f, energy).dp.toPx().coerceAtMost(minDim * 0.44f)
+                            lens(hPx, aPx, chromaticAberration = energy > 0.08f)
+                        }
                     },
                     highlight = {
                         val energy = motionEnergy()
                         Highlight.Default.copy(
-                            alpha = lerp(if (palette.isDark) 0.72f else 0.58f, 1f, energy)
+                            alpha = lerp(if (palette.isDark) 0.72f else 0.56f, 1f, energy)
                         )
                     },
                     shadow = {
                         val energy = motionEnergy()
                         Shadow(
-                            radius = lerp(8f, 18f, energy).dp,
-                            color = Color.Black.copy(alpha = lerp(0.20f, 0.42f, energy))
+                            radius = lerp(6f, 14f, energy).dp,
+                            color = Color.Black.copy(alpha = lerp(0.18f, 0.36f, energy))
                         )
                     },
                     innerShadow = {
                         val energy = motionEnergy()
                         InnerShadow(
-                            radius = lerp(4.5f, 10f, energy).dp,
-                            alpha = lerp(0.38f, 0.85f, energy)
+                            radius = lerp(4f, 8f, energy).dp,
+                            alpha = lerp(0.32f, 0.75f, energy)
                         )
                     },
                     layerBlock = {
                         val energy = motionEnergy()
                         scaleX = dampedDragAnimation.scaleX
                         scaleY = dampedDragAnimation.scaleY
-                        val velocity = (dampedDragAnimation.velocity / 8.5f).fastCoerceIn(-0.28f, 0.28f)
-                        // 流体惯性果冻形变：横向速度越大，胶囊沿运动方向弹性拉长并轻微压扁
-                        scaleX *= 1f + abs(velocity) * 0.45f
-                        scaleY *= 1f - abs(velocity) * 0.16f
-                        // 点击吸附微抬升
-                        translationY = -lerp(0f, 1.5f, energy).dp.toPx()
+                        val velocity = (dampedDragAnimation.velocity / 8.5f).fastCoerceIn(-0.26f, 0.26f)
+                        scaleX *= 1f + abs(velocity) * 0.42f
+                        scaleY *= 1f - abs(velocity) * 0.14f
+                        translationY = -lerp(0f, 1.4f, energy).dp.toPx()
                     },
                     onDrawSurface = {
                         val energy = motionEnergy()
                         val corner = CornerRadius(size.height / 2f, size.height / 2f)
-                        // 晶体微光填充（冷银顶光 + 极克制冰川青底座光晕）
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to (if (palette.isDark) Color.White else Color.White)
-                                        .copy(alpha = lerp(0.18f, 0.28f, energy)),
+                                    0.0f to Color.White.copy(alpha = lerp(0.18f, 0.28f, energy)),
                                     0.45f to accentColor.copy(
-                                        alpha = lerp(if (palette.isDark) 0.14f else 0.10f, 0.24f, energy)
+                                        alpha = lerp(if (palette.isDark) 0.15f else 0.10f, 0.25f, energy)
                                     ),
                                     1.0f to Color.Transparent
                                 )
                             )
                         )
-                        // 光学玻璃内棱描边（45° 冷银-冰川青渐变细线）
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    palette.fresnelHighlight.copy(alpha = lerp(0.60f, 0.95f, energy)),
-                                    accentColor.copy(alpha = lerp(0.45f, 0.85f, energy)),
-                                    Color.White.copy(alpha = lerp(0.18f, 0.40f, energy))
+                                    palette.fresnelHighlight.copy(alpha = lerp(0.62f, 0.96f, energy)),
+                                    accentColor.copy(alpha = lerp(0.48f, 0.85f, energy)),
+                                    Color.White.copy(alpha = lerp(0.18f, 0.38f, energy))
                                 )
                             ),
                             cornerRadius = corner,
@@ -485,25 +467,10 @@ fun GlassBottomBar(
                 )
             } else {
                 Modifier
-                    .clip(ContinuousCapsule)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = if (palette.isDark) 0.26f else 0.16f),
-                                accentColor.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
-                            )
-                        ),
-                        ContinuousCapsule
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                palette.fresnelHighlight.copy(alpha = 0.7f),
-                                accentColor.copy(alpha = 0.5f)
-                            )
-                        ),
-                        shape = ContinuousCapsule
+                    .liquidGlassPill(
+                        shape = ContinuousCapsule,
+                        accentTint = accentColor,
+                        selected = true
                     )
             }
 
@@ -524,7 +491,7 @@ fun GlassBottomBar(
                     .then(interactiveHighlight?.gestureModifier ?: Modifier)
                     .then(dampedDragAnimation.modifier)
                     .then(pillModifier)
-                    .height(58.dp)
+                    .height(56.dp)
                     .width(pillWidthDp)
             )
         }

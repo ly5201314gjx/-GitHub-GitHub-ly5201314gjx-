@@ -98,8 +98,6 @@ fun CloudDriveScreen(
             viewModel.back()
         } else onExit()
     }
-    // 文件列表滚动状态（返回顶部按钮用）
-    val listState = rememberLazyListState()
     // 批量操作弹窗（多选模式底部栏触发：分享/移动需要设置或选目录，下载/删除直接执行）
     var showBatchActions by remember { mutableStateOf(false) }
     var batchInitial by remember { mutableStateOf(BatchStep.MENU) }
@@ -173,7 +171,9 @@ fun CloudDriveScreen(
                 }
             }
 
-            is QuarkCloudUiState.Loaded -> Box(modifier = Modifier.fillMaxSize()) {
+            is QuarkCloudUiState.Loaded -> {
+                val listState = rememberLazyListState()
+                Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                     // 网盘内搜索框（固定显示在顶部，不随列表滚动；多选模式下隐藏，避免与批量操作冲突）
                     if (!viewModel.multiSelectMode) {
@@ -360,6 +360,7 @@ fun CloudDriveScreen(
                         )
                     )
                 }
+            }
             }
         }
     }

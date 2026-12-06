@@ -2,14 +2,9 @@ package com.yunx.cloud.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,8 +12,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,12 +34,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,9 +59,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,21 +86,25 @@ import com.yunx.cloud.data.network.model.QuotaInfo
 import com.yunx.cloud.ui.components.IosAvatar
 import com.yunx.cloud.ui.components.IosBlue
 import com.yunx.cloud.ui.components.IosGreen
-import com.yunx.cloud.ui.components.IosIconButton
+import com.yunx.cloud.ui.components.IosOrange
 import com.yunx.cloud.ui.components.IosProgressBar
+import com.yunx.cloud.ui.components.IosPurple
+import com.yunx.cloud.ui.components.IosRed
 import com.yunx.cloud.ui.components.IosScreenBackground
+import com.yunx.cloud.ui.components.IosTeal
 import com.yunx.cloud.ui.components.LocalScrollParallax
 import com.yunx.cloud.ui.components.NativeSpring
-import com.yunx.cloud.ui.components.NativeSpringColorSoft
-import com.yunx.cloud.ui.components.NativeSpringIntSize
 import com.yunx.cloud.ui.components.NativeSpringSoft
 import com.yunx.cloud.ui.components.NetworkAvatar
-import com.yunx.cloud.ui.components.ObsidianCollapsibleCardGroup
 import com.yunx.cloud.ui.components.iosFillColor
-import com.yunx.cloud.ui.components.iosPressColor
+import com.yunx.cloud.ui.components.liquidGlassPill
+import com.yunx.cloud.ui.components.liquidGlassSurface
 import com.yunx.cloud.ui.components.obsidianGlassCard
+import com.yunx.cloud.ui.components.obsidianSpringPress
 import com.yunx.cloud.ui.theme.InterFontFamily
 import com.yunx.cloud.ui.theme.LocalObsidianPalette
+import com.yunx.cloud.ui.theme.MonoFontFamily
+import com.yunx.cloud.ui.theme.SpaceGroteskFontFamily
 import com.yunx.cloud.ui.theme.YunXTextStyles
 import com.yunx.cloud.ui.viewmodel.BaiduCloudViewModel
 import com.yunx.cloud.ui.viewmodel.C139CloudViewModel
@@ -106,9 +117,10 @@ import com.yunx.cloud.ui.viewmodel.XunleiCloudViewModel
 private data class DriveAccount(
     val id: String,
     val name: String,
-    val description: String,
+    val subtitle: String,
     val avatarText: String,
     val iconUrl: String,
+    val brandAccent: Color,
     val isLoggedIn: Boolean = false
 )
 
@@ -119,6 +131,12 @@ private data class DriveEntry(
     val onMoreClick: (() -> Unit)?
 )
 
+/**
+ * 网盘空间矩阵（空间 Bento 液态玻璃重塑版）：
+ * - 顶部：聚合存储环形弧光仪表观察舱（主控焦点实时折射液态玻璃）
+ * - 主体：2 列空间 Bento 液态玻璃网盘节点网格（彻底取代旧版单列平铺列表）
+ * - 支持平滑弹簧折叠与零卡顿进入六大网盘目录浏览
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DriveScreen(
@@ -180,9 +198,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "quark",
                 name = "夸克网盘",
-                description = quarkAccount?.nickname ?: "未接入 · 支持高速解析与云端浏览",
+                subtitle = quarkAccount?.nickname ?: "高速直链 · 云端转存",
                 avatarText = "夸",
                 iconUrl = "https://favicon.im/pan.quark.cn?format=png",
+                brandAccent = IosBlue,
                 isLoggedIn = quarkAccount != null
             ),
             quota = quarkQuota,
@@ -193,9 +212,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "uc",
                 name = "UC网盘",
-                description = ucAccount?.nickname ?: "未接入 · 支持分享转存与下载",
+                subtitle = ucAccount?.nickname ?: "极速解析 · 空间浏览",
                 avatarText = "UC",
                 iconUrl = "https://icon.horse/icon/drive.uc.cn",
+                brandAccent = IosOrange,
                 isLoggedIn = ucAccount != null
             ),
             quota = ucQuota,
@@ -206,9 +226,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "xunlei",
                 name = "迅雷网盘",
-                description = xunleiAccount?.nickname ?: "未接入 · 支持云端文件直链",
+                subtitle = xunleiAccount?.nickname ?: "云端节点 · 高速下载",
                 avatarText = "迅",
                 iconUrl = "https://favicon.im/pan.xunlei.com?format=png",
+                brandAccent = IosPurple,
                 isLoggedIn = xunleiAccount != null
             ),
             quota = xunleiQuota,
@@ -219,9 +240,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "baidu",
                 name = "百度网盘",
-                description = baiduAccount?.nickname ?: "未接入 · 支持分享浏览与转存",
+                subtitle = baiduAccount?.nickname ?: "分享浏览 · 目录管理",
                 avatarText = "度",
                 iconUrl = "https://favicon.im/pan.baidu.com?format=png",
+                brandAccent = IosRed,
                 isLoggedIn = baiduAccount != null
             ),
             quota = baiduQuota,
@@ -232,9 +254,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "c139",
                 name = "139网盘",
-                description = c139Account?.nickname ?: "未接入 · 移动云盘高速通道",
+                subtitle = c139Account?.nickname ?: "移动云盘 · 稳定高速",
                 avatarText = "139",
                 iconUrl = "https://favicon.im/cloud.189.cn?format=png",
+                brandAccent = IosTeal,
                 isLoggedIn = c139Account != null
             ),
             quota = c139Quota,
@@ -245,9 +268,10 @@ fun DriveScreen(
             account = DriveAccount(
                 id = "pan123",
                 name = "123云盘",
-                description = pan123Account?.nickname ?: "未接入 · 免限速高速分片下载",
+                subtitle = pan123Account?.nickname ?: "免限速分片 · 极速直链",
                 avatarText = "123",
                 iconUrl = "https://favicon.im/123pan.com?format=png",
+                brandAccent = IosGreen,
                 isLoggedIn = pan123Account != null
             ),
             quota = pan123Quota,
@@ -287,8 +311,8 @@ fun DriveScreen(
                 else -> 0
             },
             transitionSpec = {
-                (fadeIn(NativeSpringSoft) + scaleIn(NativeSpring, initialScale = 0.98f))
-                    .togetherWith(fadeOut(NativeSpringSoft) + scaleOut(NativeSpring, targetScale = 0.98f))
+                (fadeIn(NativeSpringSoft) + scaleIn(NativeSpring, initialScale = 0.985f))
+                    .togetherWith(fadeOut(NativeSpringSoft) + scaleOut(NativeSpring, targetScale = 0.985f))
             },
             label = "driveContent"
         ) { target ->
@@ -333,16 +357,16 @@ fun DriveScreen(
                         modifier = modifier
                             .fillMaxSize()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // 1. 建筑感页眉
+                        // 1. 空间页眉 + 刷新触发胶囊
                         item(key = "drive_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.Bottom
+                                    .padding(horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -350,84 +374,98 @@ fun DriveScreen(
                                         style = YunXTextStyles.MicroSectionHeader,
                                         color = palette.accentPrimary
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         text = "网盘空间矩阵",
-                                        style = MaterialTheme.typography.headlineLarge,
+                                        fontFamily = SpaceGroteskFontFamily,
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.Bold,
                                         color = palette.inkPrimary
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(palette.accentPrimary.copy(alpha = 0.14f))
-                                        .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.35f), CircleShape)
-                                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "${connectedEntries.size} / 6 在线",
-                                        style = YunXTextStyles.TelemetryCaption,
-                                        color = palette.accentPrimary
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlassPill(
+                                                shape = CircleShape,
+                                                accentTint = if (connectedEntries.isNotEmpty()) palette.accentEmerald else palette.accentPrimary,
+                                                selected = true
+                                            )
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${connectedEntries.size}/6 在线",
+                                            style = YunXTextStyles.TelemetryCaption,
+                                            color = if (connectedEntries.isNotEmpty()) palette.accentEmerald else palette.accentPrimary
+                                        )
+                                    }
+                                    val refreshInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .obsidianSpringPress(refreshInteraction, pressedScale = 0.90f)
+                                            .liquidGlassPill(shape = CircleShape)
+                                            .clickable(
+                                                interactionSource = refreshInteraction,
+                                                indication = null,
+                                                onClick = { driveQuotaViewModel.loadAll() }
+                                            )
+                                            .testTag("drive_refresh_quota_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Refresh,
+                                            contentDescription = "刷新配额",
+                                            tint = palette.inkPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // 2. 聚合云端存储遥测玻璃卡
-                        item(key = "drive_telemetry") {
-                            StorageTelemetryGlassCard(
-                                connectedCount = connectedEntries.size,
+                        // 2. 顶部主控焦点实时折射存储弧光观察舱
+                        item(key = "drive_observatory") {
+                            StorageObservatoryGlassCard(
+                                connectedEntries = connectedEntries,
                                 totalUsed = totalUsedBytes,
                                 totalCapacity = totalCapBytes
                             )
                         }
 
-                        // 3. 已接入网盘卡片组
+                        // 3. 已接入网盘 2 列空间 Bento 矩阵
                         if (connectedEntries.isNotEmpty()) {
-                            item(key = "group_connected") {
-                                ObsidianCollapsibleCardGroup(
-                                    title = "已接入网盘",
-                                    subtitle = "点击进入云端目录浏览与直链下载",
+                            item(key = "connected_bento_section") {
+                                BentoCollapsibleSection(
+                                    title = "在线云端节点",
+                                    subtitle = "点击磁贴直接进入云盘目录浏览与高速下载",
                                     countBadge = "${connectedEntries.size}",
                                     icon = Icons.Outlined.CloudDone,
                                     accentColor = palette.accentEmerald,
                                     expanded = connectedExpanded,
                                     onToggle = { connectedExpanded = !connectedExpanded }
                                 ) {
-                                    connectedEntries.forEachIndexed { index, entry ->
-                                        DriveAccountRow(
-                                            account = entry.account,
-                                            quota = entry.quota,
-                                            onClick = entry.onClick,
-                                            onMoreClick = entry.onMoreClick,
-                                            showDivider = index != connectedEntries.lastIndex
-                                        )
-                                    }
+                                    DriveBentoGrid(entries = connectedEntries, isConnected = true)
                                 }
                             }
                         }
 
-                        // 4. 可接入平台卡片组
+                        // 4. 可接入平台 2 列空间 Bento 矩阵
                         if (availableEntries.isNotEmpty()) {
-                            item(key = "group_available") {
-                                ObsidianCollapsibleCardGroup(
-                                    title = if (connectedEntries.isEmpty()) "支持接入的网盘平台" else "更多可用平台",
-                                    subtitle = "下拉刷新空间配额，登录凭证仅存于本地加密库",
+                            item(key = "available_bento_section") {
+                                BentoCollapsibleSection(
+                                    title = if (connectedEntries.isEmpty()) "支持接入的网盘矩阵" else "扩展接入节点",
+                                    subtitle = "凭证仅存储于本地加密数据库，安全可控",
                                     countBadge = "${availableEntries.size}",
                                     icon = Icons.Outlined.CloudQueue,
                                     accentColor = palette.accentPrimary,
                                     expanded = availableExpanded,
                                     onToggle = { availableExpanded = !availableExpanded }
                                 ) {
-                                    availableEntries.forEachIndexed { index, entry ->
-                                        DriveAccountRow(
-                                            account = entry.account,
-                                            quota = entry.quota,
-                                            onClick = entry.onClick,
-                                            onMoreClick = entry.onMoreClick,
-                                            showDivider = index != availableEntries.lastIndex
-                                        )
-                                    }
+                                    DriveBentoGrid(entries = availableEntries, isConnected = false)
                                 }
                             }
                         }
@@ -481,279 +519,537 @@ fun DriveScreen(
     }
 }
 
-/** 顶部聚合容量遥测液态玻璃仪表卡 */
+/** 主控焦点卡：带发光环形弧度仪表的聚合存储观测液态玻璃舱（Tier-1 实时折射） */
 @Composable
-private fun StorageTelemetryGlassCard(
-    connectedCount: Int,
+private fun StorageObservatoryGlassCard(
+    connectedEntries: List<DriveEntry>,
     totalUsed: Long,
     totalCapacity: Long
 ) {
     val palette = LocalObsidianPalette.current
     val ratio = if (totalCapacity > 0L) (totalUsed.toFloat() / totalCapacity.toFloat()).coerceIn(0f, 1f) else 0f
+    val animatedRatio by animateFloatAsState(
+        targetValue = ratio,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 240f),
+        label = "storageArcRatio"
+    )
     val percentText = if (totalCapacity > 0L) "${(ratio * 100).toInt()}%" else "--"
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .obsidianGlassCard(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 elevated = true,
-                useLens = true
+                useLens = true,
+                accentTint = palette.accentPrimary
             )
-            .padding(18.dp)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        // 左侧环形弧光占比仪表
+        Box(
+            modifier = Modifier
+                .size(82.dp)
+                .liquidGlassSurface(
+                    shape = CircleShape,
+                    elevated = false,
+                    accentTint = palette.accentPrimary,
+                    borderWidth = 0.85.dp
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(palette.accentPrimary.copy(alpha = 0.14f))
-                    .border(0.7.dp, palette.accentPrimary.copy(alpha = 0.32f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Storage,
-                    contentDescription = null,
-                    tint = palette.accentPrimary,
-                    modifier = Modifier.size(18.dp)
+            Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {
+                val stroke = 5.5.dp.toPx()
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                val topLeft = Offset(stroke / 2f, stroke / 2f)
+                drawArc(
+                    color = palette.hairline.copy(alpha = 0.65f),
+                    startAngle = 135f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
+                if (animatedRatio > 0.005f) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                palette.accentPrimary.copy(alpha = 0.7f),
+                                palette.accentPrimary,
+                                palette.accentEmerald,
+                                Color.White
+                            )
+                        ),
+                        startAngle = 135f,
+                        sweepAngle = 270f * animatedRatio,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "AGGREGATE STORAGE",
-                    style = YunXTextStyles.MicroSectionHeader,
-                    color = palette.inkSecondary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (totalCapacity > 0L) {
-                        "${formatBytes(totalUsed)} / ${formatBytes(totalCapacity)}"
-                    } else if (connectedCount > 0) {
-                        "下拉同步已接入网盘容量数据"
-                    } else {
-                        "接入任意网盘即可聚合管理云端存储"
-                    },
-                    style = if (totalCapacity > 0L) YunXTextStyles.TelemetryValue else MaterialTheme.typography.bodySmall,
+                    text = percentText,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = palette.inkPrimary
                 )
+                Text(
+                    text = "USED",
+                    style = YunXTextStyles.MicroSectionHeader,
+                    fontSize = 8.5.sp,
+                    color = palette.inkMuted
+                )
             }
+        }
+
+        // 右侧遥测数据与已连接节点微徽章
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = percentText,
-                style = YunXTextStyles.TelemetryValue,
+                text = "AGGREGATE TELEMETRY",
+                style = YunXTextStyles.MicroSectionHeader,
                 color = palette.accentPrimary
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (totalCapacity > 0L) {
+                    "${formatBytes(totalUsed)} / ${formatBytes(totalCapacity)}"
+                } else if (connectedEntries.isNotEmpty()) {
+                    "已接入 ${connectedEntries.size} 个云端节点"
+                } else {
+                    "尚未接入任何云端存储"
+                },
+                style = if (totalCapacity > 0L) YunXTextStyles.TelemetryValue else MaterialTheme.typography.titleMedium,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            if (connectedEntries.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    connectedEntries.take(4).forEach { entry ->
+                        Box(
+                            modifier = Modifier
+                                .liquidGlassPill(
+                                    shape = RoundedCornerShape(7.dp),
+                                    accentTint = entry.account.brandAccent,
+                                    selected = true
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = entry.account.avatarText,
+                                style = YunXTextStyles.TelemetryCaption,
+                                fontSize = 10.sp,
+                                color = entry.account.brandAccent
+                            )
+                        }
+                    }
+                    if (connectedEntries.size > 4) {
+                        Text(
+                            text = "+${connectedEntries.size - 4}",
+                            style = YunXTextStyles.TelemetryCaption,
+                            fontSize = 10.sp,
+                            color = palette.inkSecondary
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = "点击下方任意网盘磁贴完成授权登录",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        IosProgressBar(
-            progress = ratio,
-            color = palette.accentPrimary,
-            height = 5.dp
-        )
     }
 }
 
+/** 可折叠 Bento 网格分区头部 + 内容容器 */
 @Composable
-private fun DriveAccountRow(
-    account: DriveAccount,
-    quota: QuotaInfo? = null,
-    onClick: (() -> Unit)? = null,
-    onMoreClick: (() -> Unit)? = null,
-    showDivider: Boolean = true
+private fun BentoCollapsibleSection(
+    title: String,
+    subtitle: String,
+    countBadge: String,
+    icon: ImageVector,
+    accentColor: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val bg by animateColorAsState(
-        targetValue = if (pressed) iosPressColor() else Color.Transparent,
-        animationSpec = NativeSpringColorSoft,
-        label = "driveRowBg"
-    )
-    val ledPulse by rememberInfiniteTransition(label = "driveLed").animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ledAlpha"
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 440f),
+        label = "bentoSectionChevron"
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(bg)
-                .then(
-                    if (onClick != null) {
-                        Modifier.clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = onClick
-                        )
-                    } else Modifier
+                .obsidianSpringPress(interaction, pressedScale = 0.985f)
+                .liquidGlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    elevated = false,
+                    accentTint = accentColor
                 )
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggle()
+                    }
+                )
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(10.dp),
+                        accentTint = accentColor,
+                        selected = true
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.inkPrimary
+                    )
+                    Box(
+                        modifier = Modifier
+                            .liquidGlassPill(
+                                shape = RoundedCornerShape(7.dp),
+                                accentTint = accentColor,
+                                selected = true
+                            )
+                            .padding(horizontal = 7.dp, vertical = 1.5.dp)
+                    ) {
+                        Text(
+                            text = countBadge,
+                            style = YunXTextStyles.TelemetryCaption,
+                            fontSize = 10.sp,
+                            color = accentColor
+                        )
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
+                    color = palette.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = palette.inkSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(chevronRotation)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(NativeSpringSoft) + expandVertically(
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(NativeSpringSoft) + shrinkVertically(
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+            )
+        ) {
+            content()
+        }
+    }
+}
+
+/** 2 列空间 Bento 液态玻璃网盘卡片网格 */
+@Composable
+private fun DriveBentoGrid(
+    entries: List<DriveEntry>,
+    isConnected: Boolean
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        entries.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowItems.forEach { entry ->
+                    DriveBentoVaultCard(
+                        entry = entry,
+                        isConnected = isConnected,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** 单枚网盘空间 Bento 液态玻璃磁贴（支持在线容积遥测 / 一键接入） */
+@Composable
+private fun DriveBentoVaultCard(
+    entry: DriveEntry,
+    isConnected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalObsidianPalette.current
+    val account = entry.account
+    val quota = entry.quota
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.962f else 1f,
+        animationSpec = NativeSpring,
+        label = "bentoVaultScale"
+    )
+    val cardShape = RoundedCornerShape(24.dp)
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .liquidGlassSurface(
+                shape = cardShape,
+                elevated = isConnected,
+                accentTint = account.brandAccent,
+                borderWidth = if (isConnected) 1.dp else 0.85.dp,
+                highlightBoost = if (isConnected) 1.24f else 1.0f
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = entry.onClick
+            )
+            .padding(14.dp)
+            .testTag("drive_vault_card_${account.id}"),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // 顶行：晶体图标底座 + 在线状态/更多操作胶囊
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.hairline.copy(alpha = 0.35f))
-                    .border(
-                        0.75.dp,
-                        if (account.isLoggedIn) palette.accentEmerald.copy(alpha = 0.45f) else palette.hairline,
-                        RoundedCornerShape(14.dp)
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(14.dp),
+                        accentTint = account.brandAccent,
+                        selected = isConnected
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 NetworkAvatar(
                     imageUrl = account.iconUrl,
-                    size = 34.dp,
+                    size = 30.dp,
                     contentDescription = account.name,
                     fallback = {
                         IosAvatar(
                             text = account.avatarText,
-                            background = if (account.isLoggedIn) IosBlue else iosFillColor(),
-                            contentColor = if (account.isLoggedIn) Color(0xFF041A29) else palette.inkSecondary,
-                            size = 34.dp
+                            background = if (isConnected) account.brandAccent else iosFillColor(),
+                            contentColor = if (isConnected) Color(0xFF041A29) else palette.inkSecondary,
+                            size = 30.dp
                         )
                     }
                 )
             }
 
-            Spacer(modifier = Modifier.width(13.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = account.name,
-                        fontFamily = InterFontFamily,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.inkPrimary
-                    )
-                    if (account.isLoggedIn) {
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(IosGreen.copy(alpha = ledPulse))
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = account.description,
-                    fontFamily = InterFontFamily,
-                    fontSize = 12.sp,
-                    color = palette.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                AnimatedVisibility(
-                    visible = account.isLoggedIn && quota != null,
-                    enter = fadeIn(NativeSpringSoft) + expandVertically(
-                        expandFrom = Alignment.Top,
-                        animationSpec = NativeSpringIntSize
-                    ),
-                    exit = fadeOut(NativeSpringSoft) + shrinkVertically(animationSpec = NativeSpringIntSize)
+            if (isConnected && entry.onMoreClick != null) {
+                val moreInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .obsidianSpringPress(moreInteraction, pressedScale = 0.88f)
+                        .liquidGlassPill(shape = CircleShape)
+                        .clickable(
+                            interactionSource = moreInteraction,
+                            indication = null,
+                            onClick = entry.onMoreClick
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        quota?.let { QuotaInlineBar(it) }
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.MoreHoriz,
+                        contentDescription = "账号管理",
+                        tint = palette.inkSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(palette.inkMuted.copy(alpha = 0.45f))
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 中段：名称 + 账号/特性说明
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = account.name,
+                fontFamily = InterFontFamily,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isConnected) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(IosGreen)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = account.subtitle,
+            fontFamily = InterFontFamily,
+            fontSize = 11.5.sp,
+            color = palette.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 底部：已接入展示配额进度条 + 进入提示；未接入展示液态玻璃接入按钮
+        if (isConnected) {
+            if (quota != null && quota.total > 0L) {
+                val ratio = (quota.used.toFloat() / quota.total.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = formatBytes(quota.used),
+                        style = YunXTextStyles.TelemetryCaption,
+                        fontSize = 10.5.sp,
+                        color = palette.inkSecondary
+                    )
+                    Text(
+                        text = "${(ratio * 100).toInt()}%",
+                        style = YunXTextStyles.TelemetryCaption,
+                        fontSize = 10.5.sp,
+                        color = account.brandAccent
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                IosProgressBar(progress = ratio, color = account.brandAccent, height = 4.dp)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassPill(
+                            shape = RoundedCornerShape(11.dp),
+                            accentTint = account.brandAccent,
+                            selected = true
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "进入浏览",
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = account.brandAccent
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        tint = account.brandAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
             }
-
-            when {
-                account.isLoggedIn && onMoreClick != null -> IosIconButton(
-                    icon = Icons.Outlined.MoreVert,
-                    tint = palette.inkSecondary,
-                    onClick = onMoreClick,
-                    contentDescription = "账号管理"
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassPill(
+                        shape = RoundedCornerShape(11.dp),
+                        accentTint = account.brandAccent,
+                        selected = true
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AddLink,
+                    contentDescription = null,
+                    tint = account.brandAccent,
+                    modifier = Modifier.size(14.dp)
                 )
-                onClick != null -> IosLoginPill(text = "接入", onClick = onClick)
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "立即接入",
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = account.brandAccent
+                )
             }
         }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 73.dp, end = 16.dp),
-                thickness = 0.6.dp,
-                color = palette.hairline
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuotaInlineBar(quota: QuotaInfo) {
-    val palette = LocalObsidianPalette.current
-    val ratio = if (quota.total > 0) {
-        (quota.used.toFloat() / quota.total.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-    Column {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "${formatBytes(quota.used)} / ${formatBytes(quota.total)}",
-                style = YunXTextStyles.TelemetryCaption,
-                color = palette.inkSecondary,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = "${(ratio * 100).toInt()}%",
-                style = YunXTextStyles.TelemetryCaption,
-                color = palette.accentPrimary
-            )
-        }
-        Spacer(modifier = Modifier.height(5.dp))
-        IosProgressBar(progress = ratio, color = palette.accentPrimary, height = 4.dp)
-    }
-}
-
-@Composable
-private fun IosLoginPill(
-    text: String,
-    onClick: () -> Unit
-) {
-    val palette = LocalObsidianPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = NativeSpring,
-        label = "loginPillScale"
-    )
-    Box(
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(palette.accentPrimary.copy(alpha = 0.14f))
-            .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.38f), CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 15.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontFamily = InterFontFamily,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.accentPrimary,
-            maxLines = 1
-        )
     }
 }
 

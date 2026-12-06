@@ -147,10 +147,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.ui.platform.testTag
 import com.yunx.cloud.ui.components.LocalScrollParallax
 import com.yunx.cloud.ui.components.ObsidianAtmosphereCanvas
 import com.yunx.cloud.ui.components.fresnelRim
+import com.yunx.cloud.ui.components.liquidGlassPill
+import com.yunx.cloud.ui.components.liquidGlassSurface
 import com.yunx.cloud.ui.components.obsidianGlassCard
 import com.yunx.cloud.ui.components.obsidianSpringPress
 import com.yunx.cloud.ui.theme.LocalObsidianPalette
@@ -270,17 +278,36 @@ fun DownloadScreen(
                         color = palette.inkPrimary
                     )
                 }
+                val activeCount = tasks.count {
+                    it.status == DownloadTaskEntity.STATUS_DOWNLOADING ||
+                        it.status == DownloadTaskEntity.STATUS_PENDING
+                }
+                Box(
+                    modifier = Modifier
+                        .liquidGlassPill(
+                            accentTint = if (activeCount > 0) palette.accentPrimary else null,
+                            selected = activeCount > 0
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (activeCount > 0) "$activeCount ACTIVE" else "STANDBY",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (activeCount > 0) palette.accentPrimary else palette.inkMuted
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 val addBtnInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .obsidianGlassCard(
+                        .liquidGlassPill(
                             shape = CircleShape,
-                            elevated = true,
-                            useLens = false,
-                            accentTint = palette.accentPrimary
+                            accentTint = palette.accentPrimary,
+                            selected = true
                         )
-                        .fresnelRim(CircleShape, width = 0.9.dp, highlightBoost = 1.2f)
                         .obsidianSpringPress(addBtnInteraction)
                         .clickable(
                             interactionSource = addBtnInteraction,
@@ -508,7 +535,7 @@ private fun IosCheckBoxRow(
     }
 }
 
-/** iOS 批量操作条：极简行内文本动作（无卡片框体，与列表同列对齐），按压淡灰高亮 */
+/** 黑曜石液态玻璃批量操作胶囊行 */
 @Composable
 private fun IosDownloadBatchBar(
     hasActive: Boolean,
@@ -517,31 +544,32 @@ private fun IosDownloadBatchBar(
     onResumeAll: () -> Unit,
     onDeleteAll: () -> Unit
 ) {
+    val palette = LocalObsidianPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IosBatchAction(
             icon = Icons.Outlined.Pause,
             text = "全部暂停",
             enabled = hasActive,
-            tint = IosBlue,
+            tint = palette.accentPrimary,
             onClick = onPauseAll
         )
-        Spacer(modifier = Modifier.width(4.dp))
         IosBatchAction(
             icon = Icons.Outlined.PlayArrow,
             text = "全部开始",
             enabled = hasResumable,
-            tint = IosBlue,
+            tint = IosGreen,
             onClick = onResumeAll
         )
         Spacer(modifier = Modifier.weight(1f))
         IosBatchAction(
             icon = Icons.Outlined.Delete,
-            text = "删除全部",
+            text = "清空队列",
             enabled = true,
             tint = IosRed,
             onClick = onDeleteAll
@@ -559,35 +587,34 @@ private fun IosBatchAction(
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val bg by animateColorAsState(
-        targetValue = if (pressed && enabled) iosPressColor() else Color.Transparent,
-        animationSpec = NativeSpringColorSoft,
-        label = "iosBatchBg"
-    )
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
+            .liquidGlassPill(
+                shape = RoundedCornerShape(50),
+                accentTint = if (enabled) tint else null,
+                selected = false
+            )
+            .obsidianSpringPress(interaction, pressedScale = 0.94f)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint.copy(alpha = if (enabled) 1f else 0.35f),
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
             color = tint.copy(alpha = if (enabled) 1f else 0.35f)
         )
     }
@@ -612,10 +639,12 @@ private fun IosEmptyDownloadState(
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(palette.accentPrimary.copy(alpha = 0.14f))
-                .fresnelRim(CircleShape, width = 0.9.dp, highlightBoost = 1.2f),
+                .size(66.dp)
+                .liquidGlassPill(
+                    shape = CircleShape,
+                    accentTint = palette.accentPrimary,
+                    selected = true
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -629,13 +658,13 @@ private fun IosEmptyDownloadState(
         Text(
             text = "队列空闲",
             fontFamily = SpaceGroteskFontFamily,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
             color = palette.inkPrimary
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "在解析页获取分享文件即可自动调度分片下载\n也可以手动粘贴直链加入任务队列",
+            text = "在解析页获取分享文件即可自动调度分片下载\n也可以手动粘贴直链加入高速任务队列",
             fontSize = 13.5.sp,
             lineHeight = 20.sp,
             color = palette.inkSecondary,
@@ -645,16 +674,18 @@ private fun IosEmptyDownloadState(
         val emptyAddInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
-                .clip(pillShape)
-                .background(palette.accentPrimary.copy(alpha = 0.16f))
-                .fresnelRim(pillShape, width = 0.9.dp, highlightBoost = 1.2f)
+                .liquidGlassPill(
+                    shape = pillShape,
+                    accentTint = palette.accentPrimary,
+                    selected = true
+                )
                 .obsidianSpringPress(emptyAddInteraction)
                 .clickable(
                     interactionSource = emptyAddInteraction,
                     indication = null,
                     onClick = onAddClick
                 )
-                .padding(horizontal = 18.dp, vertical = 11.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag("empty_add_download_button"),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -799,13 +830,16 @@ private fun IosDownloadTaskCard(
             )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
+            val (fileIcon, fileAccent) = remember(task.fileName) {
+                downloadFileVisual(task.fileName, palette.accentPrimary)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IosIconTileBox(
-                    icon = Icons.Outlined.InsertDriveFile,
-                    background = tintBlue,
-                    tint = IosBlue,
-                    size = 40,
-                    iconSize = 20
+                    icon = fileIcon,
+                    background = fileAccent.copy(alpha = 0.14f),
+                    tint = fileAccent,
+                    size = 42,
+                    iconSize = 21
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -975,7 +1009,7 @@ private fun IosDownloadTaskCard(
     }
 }
 
-/** iOS 圆形图标按钮：淡蓝底 + 图标，按压缩放 */
+/** 黑曜石液态玻璃圆形操作球：按压弹簧缩放 */
 @Composable
 private fun IosCircleButton(
     icon: ImageVector,
@@ -984,26 +1018,15 @@ private fun IosCircleButton(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = NativeSpring,
-        label = "iosCircleScale"
-    )
-    val bg by animateColorAsState(
-        targetValue = if (pressed) tint.copy(alpha = 0.24f) else tint.copy(alpha = 0.12f),
-        animationSpec = NativeSpringColorSoft,
-        label = "iosCircleBg"
-    )
     Box(
         modifier = Modifier
-            .size(36.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(bg)
+            .size(38.dp)
+            .liquidGlassPill(
+                shape = CircleShape,
+                accentTint = tint,
+                selected = true
+            )
+            .obsidianSpringPress(interaction, pressedScale = 0.88f)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1020,7 +1043,7 @@ private fun IosCircleButton(
     }
 }
 
-/** iOS 文字动作按钮（如「删除」） */
+/** 液态玻璃迷你文字动作胶囊（如「删除」） */
 @Composable
 private fun IosTextAction(
     text: String,
@@ -1029,22 +1052,20 @@ private fun IosTextAction(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val bg by animateColorAsState(
-        targetValue = if (pressed) iosPressColor() else Color.Transparent,
-        animationSpec = NativeSpringColorSoft,
-        label = "iosTextActionBg"
-    )
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
+            .liquidGlassPill(
+                shape = RoundedCornerShape(50),
+                accentTint = tint,
+                selected = false
+            )
+            .obsidianSpringPress(interaction, pressedScale = 0.93f)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon?.let {
@@ -1058,13 +1079,14 @@ private fun IosTextAction(
         }
         Text(
             text = text,
-            fontSize = 14.sp,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
             color = tint
         )
     }
 }
 
-/** iOS 任务图标块（圆角方块） */
+/** 黑曜石液态玻璃图标基座（带 45° Fresnel 切边） */
 @Composable
 private fun IosIconTileBox(
     icon: ImageVector,
@@ -1073,11 +1095,17 @@ private fun IosIconTileBox(
     size: Int,
     iconSize: Int
 ) {
+    val tileShape = RoundedCornerShape((size / 3.4f).dp)
     Box(
         modifier = Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size / 4.1f).dp))
-            .background(background),
+            .liquidGlassSurface(
+                shape = tileShape,
+                elevated = false,
+                accentTint = tint,
+                borderWidth = 0.8.dp,
+                highlightBoost = 1.1f
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -1086,6 +1114,19 @@ private fun IosIconTileBox(
             tint = tint,
             modifier = Modifier.size(iconSize.dp)
         )
+    }
+}
+
+private fun downloadFileVisual(fileName: String, defaultAccent: Color): Pair<ImageVector, Color> {
+    val ext = fileName.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "mp4", "mkv", "avi", "mov", "flv", "webm", "ts" -> Icons.Outlined.VideoFile to Color(0xFFA78BFA)
+        "mp3", "flac", "wav", "aac", "ogg", "m4a" -> Icons.Outlined.AudioFile to Color(0xFFF472B6)
+        "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic" -> Icons.Outlined.Image to Color(0xFF34D399)
+        "zip", "rar", "7z", "tar", "gz", "xz", "iso" -> Icons.Outlined.Archive to Color(0xFFFB923C)
+        "apk", "xapk", "apks" -> Icons.Outlined.Android to Color(0xFF4ADE80)
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md" -> Icons.Outlined.Description to Color(0xFF60A5FA)
+        else -> Icons.Outlined.InsertDriveFile to defaultAccent
     }
 }
 
@@ -1732,7 +1773,7 @@ internal fun computeDownloadStats(tasks: List<DownloadTaskEntity>): DownloadSumm
 /** 实时速度曲线（液态玻璃卡片）：下载页顶部，迷你速度曲线 */
 /** 实时速度曲线（液态玻璃卡片）：下载页顶部，迷你速度曲线 */
 /**
- * 下载遥测概览舱（黑曜石折射液态玻璃卡）：实时吞吐波形 + 今日/本周/成功率等宽数据。
+ * 下载遥测驾驶舱（Hero 实时折射液态玻璃舱 + 凹陷波形槽 + 三列 Bento 指标玻璃卡）。
  */
 @Composable
 private fun DownloadOverviewCard(
@@ -1741,7 +1782,12 @@ private fun DownloadOverviewCard(
     onStatsClick: () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(24.dp)
+    val chartBayShape = RoundedCornerShape(16.dp)
+    val latest = speedHistory.lastOrNull() ?: 0L
+    val peak = speedHistory.maxOrNull() ?: 0L
+    val statsInteraction = remember { MutableInteractionSource() }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1755,75 +1801,138 @@ private fun DownloadOverviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            val latest = speedHistory.lastOrNull() ?: 0L
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.Leaderboard,
-                    contentDescription = null,
-                    tint = palette.accentPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "LIVE THROUGHPUT",
-                    style = YunXTextStyles.MicroSectionHeader,
-                    color = palette.inkSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = if (latest > 0) formatSpeed(latest) else "IDLE",
-                    style = YunXTextStyles.TelemetryValue,
-                    fontSize = 15.sp,
-                    color = if (latest > 0) palette.accentPrimary else palette.inkMuted
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            SpeedLineChart(
-                data = speedHistory,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                thickness = 0.5.dp,
-                color = iosSeparatorColor()
-            )
-            // 统计行（点击进入统计页）
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val statsBg by animateColorAsState(
-                targetValue = if (pressed) iosPressColor() else Color.Transparent,
-                animationSpec = NativeSpringColorSoft,
-                label = "overviewStatsBg"
-            )
+            // 顶栏：超大实时等宽速度读数 + 详细统计玻璃胶囊
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(statsBg)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = onStatsClick
-                    )
-                    .padding(vertical = 4.dp)
-                    .testTag("download_stats_entry"),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                DownloadStatItem(title = "今日完成", value = summary.todayCount.toString(), color = palette.accentPrimary, modifier = Modifier.weight(1f))
-                DownloadStatItem(title = "本周完成", value = summary.weekCount.toString(), color = IosGreen, modifier = Modifier.weight(1f))
-                val successRate = if (summary.totalCount > 0) {
-                    (summary.successCount * 100 / summary.totalCount)
-                } else 0
-                DownloadStatItem(title = "成功率", value = "$successRate%", color = IosOrange, modifier = Modifier.weight(1f))
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "查看统计",
-                    tint = palette.inkMuted,
-                    modifier = Modifier.size(18.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (latest > 0) palette.accentPrimary else palette.inkMuted)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "LIVE THROUGHPUT",
+                            style = YunXTextStyles.MicroSectionHeader,
+                            color = palette.inkSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = if (latest > 0) formatSpeed(latest) else "0.0 B/s",
+                            style = YunXTextStyles.TelemetryValue,
+                            fontSize = 23.sp,
+                            color = if (latest > 0) palette.accentPrimary else palette.inkPrimary
+                        )
+                        if (peak > 0) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "PEAK ${formatSpeed(peak)}",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.5.sp,
+                                color = palette.inkMuted,
+                                modifier = Modifier.padding(bottom = 3.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .liquidGlassPill(
+                            shape = RoundedCornerShape(50),
+                            accentTint = palette.accentPrimary,
+                            selected = false
+                        )
+                        .obsidianSpringPress(statsInteraction, pressedScale = 0.94f)
+                        .clickable(
+                            interactionSource = statsInteraction,
+                            indication = null,
+                            onClick = onStatsClick
+                        )
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                        .testTag("download_stats_entry"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Leaderboard,
+                        contentDescription = null,
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "详细统计",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.inkPrimary
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = "查看统计",
+                        tint = palette.inkMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 凹陷液态玻璃波形槽
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(
+                        shape = chartBayShape,
+                        elevated = false,
+                        accentTint = if (latest > 0) palette.accentPrimary else null,
+                        borderWidth = 0.75.dp,
+                        highlightBoost = 0.9f
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                SpeedLineChart(
+                    data = speedHistory,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 三列空间 Bento 指标玻璃卡
+            val successRate = if (summary.totalCount > 0) {
+                (summary.successCount * 100 / summary.totalCount)
+            } else 100
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DownloadStatItem(
+                    title = "今日完成",
+                    value = summary.todayCount.toString(),
+                    color = palette.accentPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                DownloadStatItem(
+                    title = "本周完成",
+                    value = summary.weekCount.toString(),
+                    color = IosGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                DownloadStatItem(
+                    title = "成功率",
+                    value = "$successRate%",
+                    color = IosOrange,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -1897,21 +2006,31 @@ private fun DownloadStatItem(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val tileShape = RoundedCornerShape(14.dp)
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .liquidGlassSurface(
+                shape = tileShape,
+                elevated = false,
+                accentTint = color,
+                borderWidth = 0.75.dp,
+                highlightBoost = 0.95f
+            )
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             style = YunXTextStyles.TelemetryValue,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             color = color
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = title,
-            fontSize = 11.sp,
-            color = iosSecondaryLabelColor()
+            fontSize = 10.5.sp,
+            color = iosSecondaryLabelColor(),
+            maxLines = 1
         )
     }
 }
@@ -1932,7 +2051,7 @@ private fun DownloadSearchField(
     )
 }
 
-/** 黑曜石玻璃筛选胶囊（状态 / 来源通用） */
+/** 黑曜石液态玻璃筛选胶囊（状态 / 来源通用） */
 @Composable
 private fun IosFilterChip(
     text: String,
@@ -1940,38 +2059,27 @@ private fun IosFilterChip(
     onClick: () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
-    val chipShape = RoundedCornerShape(14.dp)
+    val chipShape = RoundedCornerShape(50)
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val bg by animateColorAsState(
-        targetValue = when {
-            selected -> palette.accentPrimary.copy(alpha = 0.18f)
-            pressed -> iosPressColor()
-            else -> palette.glassSurface.copy(alpha = 0.45f)
-        },
-        animationSpec = NativeSpringColorSoft,
-        label = "filterChipBg"
-    )
     Box(
         modifier = Modifier
-            .clip(chipShape)
-            .background(bg)
-            .fresnelRim(
+            .liquidGlassPill(
                 shape = chipShape,
-                width = if (selected) 0.9.dp else 0.6.dp,
-                highlightBoost = if (selected) 1.25f else 0.85f
+                accentTint = if (selected) palette.accentPrimary else null,
+                selected = selected
             )
+            .obsidianSpringPress(interaction, pressedScale = 0.94f)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) palette.accentPrimary else iosSecondaryLabelColor()
         )
