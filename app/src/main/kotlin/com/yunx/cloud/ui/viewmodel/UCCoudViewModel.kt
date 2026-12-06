@@ -264,26 +264,55 @@ class UCCoudViewModel(
     }
 
     /**
-     * 取下载直链：视频优先走「创建分享 → video_preview 原画直链」自动化流程（绕过非会员视频被换成宣传片），
-     * 失败回退 play 转码流；非视频走 entry=ft 高速通道（与分享解析同款 DOWNLOAD_URL），再回退个人云盘通道（cloudGetDownloadLink）。
+     * 取下载直链并返回实际生效 Cookie：
+     * - 视频优先尝试「创建分享 → video_preview 原画直链」与 play 转码流（全部安全捕获异常，绝不阻断后续回退）；
+     * - 个人云盘文件优先走 `cloudGetDownloadLink`（个人盘专用通道），失败安全回退 `getDownloadLink`；
+     * - 若首次双通道均失败，自动调用 `refreshSession` 刷新 `__puus` 再重试一次。
      */
-    private suspend fun ucDownloadLink(fid: String, cookie: String, file: ShareFile): DownloadLink? {
+    private suspend fun ucDownloadLinkWithCookie(
+        fid: String,
+        cookie: String,
+        file: ShareFile
+    ): Pair<DownloadLink, String> {
+        var activeCookie = cookie
         if (isVideo(file.fname)) {
-            // 优先：自动化分享流程取原画直链（绕会员墙，原画清晰度）
-            ucVideoDownloadLinkViaShare(file, cookie)?.let { return it }
-            // 回退：play 转码流
-            api.getPlayLink(fid, cookie)?.let { play ->
-                return DownloadLink(
-                    fid = fid,
-                    filename = file.fname,
-                    downloadUrl = play.url,
-                    size = -1L, // 转码流大小未知，下载器走流式/探测
-                    isHls = play.isHls
-                )
+            runCatching { ucVideoDownloadLinkViaShare(file, activeCookie) }.getOrNull()
+                ?.takeIf { it.downloadUrl.isNotBlank() }
+                ?.let { return it to activeCookie }
+            runCatching { api.getPlayLink(fid, activeCookie) }.getOrNull()
+                ?.takeIf { it.url.isNotBlank() }
+                ?.let { play ->
+                    return DownloadLink(
+                        fid = fid,
+                        filename = file.fname,
+                        downloadUrl = play.url,
+                        size = -1L,
+                        isHls = play.isHls
+                    ) to activeCookie
+                }
+        }
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            val cloudTry = runCatching { api.cloudGetDownloadLink(fid, activeCookie) }
+            cloudTry.getOrNull()?.takeIf { it.downloadUrl.isNotBlank() }?.let {
+                return it to activeCookie
+            }
+            cloudTry.exceptionOrNull()?.let { lastError = it }
+
+            val shareTry = runCatching { api.getDownloadLink(fid, activeCookie) }
+            shareTry.getOrNull()?.takeIf { it.downloadUrl.isNotBlank() }?.let {
+                return it to activeCookie
+            }
+            shareTry.exceptionOrNull()?.let { lastError = it }
+
+            if (attempt == 0) {
+                val refreshed = runCatching { api.refreshSession(activeCookie) }.getOrNull()
+                if (!refreshed.isNullOrBlank()) {
+                    activeCookie = refreshed
+                }
             }
         }
-        return api.getDownloadLink(fid, cookie)
-            ?: api.cloudGetDownloadLink(fid, cookie)
+        throw IllegalStateException(lastError?.message ?: "获取 UC 下载直链失败")
     }
 
     /** UC 下载直链的请求头（OSS 按 Referer 档位限速，必须带官方 Referer/Origin） */
@@ -340,28 +369,37 @@ class UCCoudViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = ucDownloadLink(file.fid, cookie, file) ?: return@runCatching
+                        val (link, effectiveCookie) = ucDownloadLinkWithCookie(file.fid, cookie, file)
                         downloadManager.enqueue(
                             url = link.downloadUrl,
                             fileName = relPath, // 相对路径：Download/文件夹A/子目录/文件.mp4
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.UC,
-                            headers = downloadHeaders(cookie)
+                            headers = downloadHeaders(effectiveCookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断下载"
+                    cloudMessage = "已中断下载（已加入 $okCount 个任务）"
                     actionFile = null
                     return@launch
                 }
-                cloudMessage = "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "获取下载直链失败：${lastError ?: "请检查 UC 登录状态后重试"}"
+                }
                 actionFile = null
             } catch (e: Exception) {
                 cloudMessage = e.message ?: "下载文件夹失败"
@@ -392,19 +430,12 @@ class UCCoudViewModel(
                     cloudMessage = "请先登录 UC 网盘"
                     return@launch
                 }
-                val link = ucDownloadLink(file.fid, cookie, file)
-                    ?: throw IllegalStateException("获取下载链接失败")
+                val (link, effectiveCookie) = ucDownloadLinkWithCookie(file.fid, cookie, file)
                 pendingDownload = PendingDownload(
                     url = link.downloadUrl,
                     fileName = link.filename.ifBlank { file.fname },
-                    size = link.size,
-                    headers = mapOf(
-                        "Cookie" to cookie,
-                        // UC OSS 直链：必须带官方 Referer（否则被 Callback 限速 ~100KB/s）+ Origin，与解析页 UC 分支一致
-                        "User-Agent" to UCConstants.USER_AGENT,
-                        "Referer" to UCConstants.DOWNLOAD_REFERER,
-                        "Origin" to UCConstants.WEB_ORIGIN
-                    )
+                    size = link.size.takeIf { it > 0 } ?: file.fsize,
+                    headers = downloadHeaders(effectiveCookie)
                 )
                 downloadLink = link // 弹下载确认弹窗（长按直链可复制）
             } catch (e: Exception) {
@@ -561,32 +592,36 @@ class UCCoudViewModel(
                 }
                 var okCount = 0
                 var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = ucDownloadLink(file.fid, cookie, file) ?: return@runCatching
+                        val (link, effectiveCookie) = ucDownloadLinkWithCookie(file.fid, cookie, file)
                         downloadManager.enqueue(
                             url = link.downloadUrl,
                             // 文件夹内文件用相对路径（保持目录结构）；根目录文件用取链返回的文件名
                             fileName = if (relPath.contains('/')) relPath else link.filename.ifBlank { relPath },
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.UC,
-                            headers = downloadHeaders(cookie)
+                            headers = downloadHeaders(effectiveCookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断批量下载"
+                    cloudMessage = "已中断批量下载（已加入 $okCount 个任务）"
                     exitMultiSelect()
                     return@launch
                 }
-                cloudMessage = if (failCount > 0) {
-                    "已加入 $okCount 个下载任务（$failCount 个失败）"
-                } else {
-                    "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "批量下载失败：${lastError ?: "请检查 UC 登录状态后重试"}"
                 }
                 exitMultiSelect()
             } catch (e: Exception) {

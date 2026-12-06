@@ -251,28 +251,39 @@ class Pan123CloudViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.getDownloadLink(file, tk) ?: return@runCatching
+                        val link = api.getDownloadLink(file, tk)
+                            ?: throw IllegalStateException("未获取到123直链")
+                        if (link.downloadUrl.isBlank()) throw IllegalStateException("123直链为空")
                         downloadManager.enqueue(
                             url = link.downloadUrl,
                             fileName = relPath,
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.PAN123,
                             headers = downloadHeaders()
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断下载"
+                    cloudMessage = "已中断下载（已加入 $okCount 个任务）"
                     actionFile = null
                     return@launch
                 }
-                cloudMessage = "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "获取下载直链失败：${lastError ?: "请检查123云盘登录状态后重试"}"
+                }
                 actionFile = null
             } catch (e: Exception) {
                 cloudMessage = e.message ?: "下载文件夹失败"
@@ -449,28 +460,39 @@ class Pan123CloudViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.getDownloadLink(file, tk) ?: return@runCatching
+                        val link = api.getDownloadLink(file, tk)
+                            ?: throw IllegalStateException("未获取到123直链")
+                        if (link.downloadUrl.isBlank()) throw IllegalStateException("123直链为空")
                         downloadManager.enqueue(
                             url = link.downloadUrl,
                             fileName = if (relPath.contains('/')) relPath else file.fname.ifBlank { link.filename },
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.PAN123,
                             headers = downloadHeaders()
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断批量下载"
+                    cloudMessage = "已中断批量下载（已加入 $okCount 个任务）"
                     exitMultiSelect()
                     return@launch
                 }
-                cloudMessage = "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "批量下载失败：${lastError ?: "请检查123云盘登录状态后重试"}"
+                }
                 exitMultiSelect()
             } catch (e: Exception) {
                 cloudMessage = e.message ?: "批量下载失败"

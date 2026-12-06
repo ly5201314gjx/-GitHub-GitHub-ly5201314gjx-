@@ -282,29 +282,39 @@ class QuarkCloudViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.getDownloadLink(file.fid, cookie) ?: return@runCatching
-                        val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, cookie)
+                        val (link, effectiveCookie) = api.getDownloadLinkWithCookie(file.fid, cookie)
+                        val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, effectiveCookie)
+                        if (effectiveUrl.isBlank()) throw IllegalStateException("直链地址为空")
                         downloadManager.enqueue(
                             url = effectiveUrl,
                             fileName = relPath, // 相对路径：Download/文件夹A/子目录/文件.mp4
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.QUARK,
-                            headers = downloadHeaders(cookie)
+                            headers = downloadHeaders(effectiveCookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断下载"
+                    cloudMessage = "已中断下载（已加入 $okCount 个任务）"
                     actionFile = null
                     return@launch
                 }
-                cloudMessage = "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "获取下载直链失败：${lastError ?: "请检查夸克登录状态后重试"}"
+                }
                 actionFile = null
             } catch (e: Exception) {
                 cloudMessage = e.message ?: "下载文件夹失败"
@@ -334,19 +344,15 @@ class QuarkCloudViewModel(
                     cloudMessage = "请先登录夸克网盘"
                     return@launch
                 }
-                val link = api.getDownloadLink(file.fid, cookie)
-                    ?: throw IllegalStateException("获取下载链接失败")
+                val (link, effectiveCookie) = api.getDownloadLinkWithCookie(file.fid, cookie)
                 // 直链原样使用（关闭 CDN 节点改写/探测，避免消耗直链额度与节点签名 412）
-                val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, cookie)
+                val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, effectiveCookie)
+                if (effectiveUrl.isBlank()) throw IllegalStateException("服务端未返回有效下载直链")
                 pendingDownload = PendingDownload(
                     url = effectiveUrl,
                     fileName = link.filename.ifBlank { file.fname },
-                    size = link.size,
-                    headers = mapOf(
-                        "Cookie" to cookie,
-                        "User-Agent" to com.yunx.cloud.data.network.QuarkConstants.API_USER_AGENT,
-                        "Referer" to com.yunx.cloud.data.network.QuarkConstants.DOWNLOAD_REFERER
-                    )
+                    size = link.size.takeIf { it > 0 } ?: file.fsize,
+                    headers = downloadHeaders(effectiveCookie)
                 )
                 downloadLink = link // 弹下载确认弹窗（长按直链可复制）
             } catch (e: Exception) {
@@ -529,32 +535,37 @@ class QuarkCloudViewModel(
                 }
                 var okCount = 0
                 var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.getDownloadLink(file.fid, cookie) ?: return@runCatching
-                        val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, cookie)
+                        val (link, effectiveCookie) = api.getDownloadLinkWithCookie(file.fid, cookie)
+                        val effectiveUrl = com.yunx.cloud.data.network.QuarkCdn.fastest(link.downloadUrl, effectiveCookie)
+                        if (effectiveUrl.isBlank()) throw IllegalStateException("直链地址为空")
                         downloadManager.enqueue(
                             url = effectiveUrl,
                             fileName = if (relPath.contains('/')) relPath else link.filename.ifBlank { relPath },
-                            size = link.size,
+                            size = link.size.takeIf { it > 0 } ?: file.fsize,
                             platform = DownloadPlatform.QUARK,
-                            headers = downloadHeaders(cookie)
+                            headers = downloadHeaders(effectiveCookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断批量下载"
+                    cloudMessage = "已中断批量下载（已加入 $okCount 个任务）"
                     exitMultiSelect()
                     return@launch
                 }
-                cloudMessage = if (failCount > 0) {
-                    "已加入 $okCount 个下载任务（$failCount 个失败）"
-                } else {
-                    "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "批量下载失败：${lastError ?: "请检查夸克登录状态后重试"}"
                 }
                 exitMultiSelect()
                 // 批量下载不自动切页：保持网盘页显示处理中弹窗（单文件下载才切到下载页）

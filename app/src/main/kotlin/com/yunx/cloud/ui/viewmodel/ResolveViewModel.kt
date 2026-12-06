@@ -423,26 +423,47 @@ class ResolveViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 var interrupted = false
                 for ((index, task) in tasks.withIndex()) {
                     // 用户点击「中断」：停止剩余项，已入队的任务保留下载
                     if (batchCancelRequested) {
                         interrupted = true
-                        downloadError = "已中断批量下载"
+                        downloadError = if (okCount > 0) "已中断，前 $okCount 个任务已加入下载" else "已中断批量下载"
                         break
                     }
                     val (file, relPath) = task
                     batchProgress = "${index + 1}/${tasks.size}"
-                    runCatching {
-                        currentRepo().getShareDownloadLink(s, file, quarkCred).getOrNull()?.let { link ->
-                            // 文件夹内文件用相对路径（保持目录结构）；根目录文件用取链返回的文件名
-                            enqueueDownload(link, quarkCred, if (relPath.isBlank()) link.filename else relPath)
-                            okCount++
+                    val linkRes = runCatching {
+                        currentRepo().getShareDownloadLink(s, file, quarkCred).getOrThrow()
+                    }
+                    linkRes.onSuccess { link ->
+                        if (link.downloadUrl.isBlank()) {
+                            failCount++
+                            lastError = "下载链接为空"
+                        } else {
+                            runCatching {
+                                // 文件夹内文件用相对路径（保持目录结构）；根目录文件用取链返回的文件名
+                                enqueueDownload(link, quarkCred, if (relPath.isBlank()) link.filename else relPath)
+                            }.onSuccess {
+                                okCount++
+                            }.onFailure { err ->
+                                failCount++
+                                lastError = err.message ?: "入队失败"
+                            }
                         }
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message ?: "获取下载链接失败"
                     }
                 }
                 if (!interrupted) {
-                    downloadError = if (okCount > 0) "已加入 $okCount 个下载任务" else "获取下载链接失败"
+                    downloadError = when {
+                        okCount > 0 && failCount > 0 -> "已加入 $okCount 个下载任务，$failCount 个失败"
+                        okCount > 0 -> "已加入 $okCount 个下载任务"
+                        else -> lastError ?: "获取下载链接失败，请检查网盘登录状态"
+                    }
                     // 全部获取完再一次性切到下载页
                     if (okCount > 0) downloadStarted = true
                 }
@@ -497,6 +518,22 @@ class ResolveViewModel(
     /** 清空全部解析历史 */
     fun clearHistory() {
         viewModelScope.launch { resolveHistoryDao.clearAll() }
+    }
+
+    /** 将解析历史条目一键转存到云端收藏 */
+    fun bookmarkHistoryItem(item: ResolveHistoryEntity) {
+        viewModelScope.launch {
+            bookmarkDao.insert(
+                BookmarkEntity(
+                    link = item.link,
+                    title = item.title.ifBlank { item.link },
+                    platform = item.platform,
+                    pwd = item.pwd,
+                    category = BookmarkEntity.DEFAULT_CATEGORY
+                )
+            )
+            SnackbarController.show("已收藏到「${BookmarkEntity.DEFAULT_CATEGORY}」")
+        }
     }
 
     // ---------- 批量解析（一次粘贴多个链接，逐个取链加入下载） ----------
@@ -576,17 +613,25 @@ class ResolveViewModel(
                         SharePlatform.UC -> ucAccountRepository.getFreshCookie() ?: credential
                         else -> credential
                     }
-                    val files = repo.listFiles(s, currentDefaultDirFid(), credential)
+                    val files = repo.listFiles(s, currentDefaultDirFid(), cred)
                         .getOrNull() ?: emptyList()
+                    val resolvedTasks = mutableListOf<Pair<ShareFile, String>>()
+                    for (item in files) {
+                        if (item.isdir) {
+                            collectShareFolder(s, item.fid, item.fname, cred, resolvedTasks, 0)
+                        } else {
+                            resolvedTasks.add(item to "")
+                        }
+                    }
                     var fileCount = 0
-                    for (file in files.filter { !it.isdir }) {
+                    for ((file, relPath) in resolvedTasks) {
                         if (batchResolveCancelRequested) {
                             interrupted = true
                             break
                         }
                         val ok = runCatching {
-                            repo.getShareDownloadLink(s, file, cred).getOrNull()?.let { dl ->
-                                enqueueDownload(dl, cred, dl.filename)
+                            repo.getShareDownloadLink(s, file, cred).getOrNull()?.takeIf { it.downloadUrl.isNotBlank() }?.let { dl ->
+                                enqueueDownload(dl, cred, if (relPath.isBlank()) dl.filename else relPath)
                                 true
                             } ?: false
                         }.getOrDefault(false)
@@ -944,9 +989,9 @@ class ResolveViewModel(
                 "Referer" to Pan123Constants.DOWNLOAD_REFERER
             )
             // UC：OSS 直链按 Referer 档位限速（缺 Referer 被 Callback 限到 ~100 KB/s），
-            // 补官方 Web 客户端同款 Referer/Origin 即满速
+            // 补官方 Web 客户端同款 Referer/Origin 即满速，并使用刷新后的 effectiveCredential
             isUC -> mapOf(
-                "Cookie" to credential,
+                "Cookie" to effectiveCredential,
                 "User-Agent" to UCConstants.USER_AGENT,
                 "Referer" to UCConstants.DOWNLOAD_REFERER,
                 "Origin" to UCConstants.WEB_ORIGIN
@@ -964,6 +1009,7 @@ class ResolveViewModel(
         } else {
             link.downloadUrl
         }
+        require(effectiveUrl.isNotBlank()) { "服务器返回的下载直链为空" }
         downloadManager.enqueue(
             url = effectiveUrl,
             fileName = fileName,

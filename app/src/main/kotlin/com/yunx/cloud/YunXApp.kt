@@ -45,6 +45,7 @@ class YunXApp : Application() {
                     retryCountProvider = { settings.downloadRetryCount },
                     keepWhenLockedProvider = { settings.keepDownloadWhenLocked },
                     showSpeedProvider = { settings.notificationShowSpeed },
+                    wifiOnlyProvider = { settings.wifiOnlyDownload },
                     completeNotifier = { success, name, err ->
                         DownloadNotifier.notify(appCtx, success, name, err)
                     }

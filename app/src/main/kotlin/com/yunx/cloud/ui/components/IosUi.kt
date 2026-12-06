@@ -762,6 +762,8 @@ internal fun IosTextField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     val palette = LocalObsidianPalette.current
@@ -791,6 +793,8 @@ internal fun IosTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
+            minLines = if (singleLine) 1 else minLines,
+            maxLines = if (singleLine) 1 else maxLines,
             keyboardOptions = keyboardOptions,
             interactionSource = interaction,
             textStyle = TextStyle(

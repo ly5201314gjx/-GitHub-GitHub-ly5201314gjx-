@@ -213,6 +213,24 @@ class BaiduCloudViewModel(
         "User-Agent" to BaiduConstants.UA_NETDISK
     )
 
+    /** 优先 locatedownload，失败自动回退 filemetas dlink（兼容限速/路径校验失败场景） */
+    private suspend fun resolveBaiduUrl(file: ShareFile, cookie: String): String {
+        val primary = if (file.fidToken.isNotBlank()) {
+            runCatching { api.locateDownload(file.fidToken, cookie) }
+        } else {
+            Result.failure(IllegalStateException("文件路径缺失"))
+        }
+        primary.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+        if (file.fid.isNotBlank()) {
+            val fallback = runCatching { api.fileMetasDlink(file.fid, cookie) }
+            fallback.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+            throw IllegalStateException(
+                primary.exceptionOrNull()?.message ?: fallback.exceptionOrNull()?.message ?: "获取百度下载直链失败"
+            )
+        }
+        throw IllegalStateException(primary.exceptionOrNull()?.message ?: "获取百度下载直链失败")
+    }
+
     /**
      * 递归收集文件夹内所有文件（保持目录结构）。
      * 百度目录用绝对路径（dirPath），文件夹路径在 fidToken 字段。
@@ -251,12 +269,14 @@ class BaiduCloudViewModel(
                     return@launch
                 }
                 var okCount = 0
+                var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.locateDownload(file.fidToken, cookie)
+                        val link = resolveBaiduUrl(file, cookie)
                         downloadManager.enqueue(
                             url = link,
                             fileName = relPath, // 相对路径：Download/文件夹A/子目录/文件.mp4
@@ -265,14 +285,21 @@ class BaiduCloudViewModel(
                             headers = downloadHeaders(cookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断下载"
+                    cloudMessage = "已中断下载（已加入 $okCount 个任务）"
                     actionFile = null
                     return@launch
                 }
-                cloudMessage = "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "获取下载直链失败：${lastError ?: "请检查百度网盘登录状态后重试"}"
+                }
                 actionFile = null
             } catch (e: Exception) {
                 cloudMessage = e.message ?: "下载文件夹失败"
@@ -298,7 +325,8 @@ class BaiduCloudViewModel(
         viewModelScope.launch {
             isOperating = true
             try {
-                val url = api.locateDownload(file.fidToken, cookie())
+                val ck = cookie()
+                val url = resolveBaiduUrl(file, ck)
                 val link = DownloadLink(
                     fid = file.fidToken,
                     filename = file.fname,
@@ -309,10 +337,7 @@ class BaiduCloudViewModel(
                     url = url,
                     fileName = file.fname,
                     size = file.fsize,
-                    headers = mapOf(
-                        "Cookie" to cookie(),
-                        "User-Agent" to BaiduConstants.UA_NETDISK
-                    )
+                    headers = downloadHeaders(ck)
                 )
                 downloadLink = link // 弹下载确认弹窗（长按直链可复制）
             } catch (e: Exception) {
@@ -464,12 +489,13 @@ class BaiduCloudViewModel(
                 }
                 var okCount = 0
                 var failCount = 0
+                var lastError: String? = null
                 tasks.forEachIndexed { index, (file, relPath) ->
                     // 用户点击「中断」：跳过剩余项（已入队任务保留下载）
                     if (downloadCancelRequested) return@forEachIndexed
                     folderProgress = "正在加入下载 ${index + 1}/${tasks.size}"
                     runCatching {
-                        val link = api.locateDownload(file.fidToken, cookie)
+                        val link = resolveBaiduUrl(file, cookie)
                         downloadManager.enqueue(
                             url = link,
                             fileName = if (relPath.contains('/')) relPath else file.fname,
@@ -478,17 +504,20 @@ class BaiduCloudViewModel(
                             headers = downloadHeaders(cookie)
                         )
                         okCount++
+                    }.onFailure { err ->
+                        failCount++
+                        lastError = err.message
                     }
                 }
                 if (downloadCancelRequested) {
-                    cloudMessage = "已中断批量下载"
+                    cloudMessage = "已中断批量下载（已加入 $okCount 个任务）"
                     exitMultiSelect()
                     return@launch
                 }
-                cloudMessage = if (failCount > 0) {
-                    "已加入 $okCount 个下载任务（$failCount 个失败）"
-                } else {
-                    "已加入 $okCount 个下载任务"
+                cloudMessage = when {
+                    okCount > 0 && failCount == 0 -> "已加入 $okCount 个下载任务"
+                    okCount > 0 -> "已加入 $okCount 个下载任务（$failCount 个失败）"
+                    else -> "批量下载失败：${lastError ?: "请检查百度网盘登录状态后重试"}"
                 }
                 exitMultiSelect()
             } catch (e: Exception) {

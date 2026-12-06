@@ -140,6 +140,8 @@ class DownloadManager(
     private val keepWhenLockedProvider: () -> Boolean = { true },
     /** 通知栏显示下载速度开关（false 时仅显示通知，隐藏速度） */
     private val showSpeedProvider: () -> Boolean = { true },
+    /** 仅 Wi-Fi 环境下载开关 */
+    private val wifiOnlyProvider: () -> Boolean = { false },
     /** 下载完成/失败提醒回调（UI 层注入，按设置页开关/铃声决定是否响铃）：notify(成功, 文件名, 错误信息) */
     private val completeNotifier: (Boolean, String, String) -> Unit = { _, _, _ -> }
 ) {
@@ -293,15 +295,19 @@ class DownloadManager(
         /** 下载成功完成后的清理回调（如删除网盘临时转存文件）；失败/取消不触发 */
         onComplete: suspend () -> Unit = {}
     ): Long {
+        val cleanUrl = url.trim()
+        require(cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)) {
+            "下载链接无效或为空"
+        }
         // 文件名兜底：空白时从 URL 推导，避免保存时变成时间戳
         val safeName = fileName.ifBlank {
-            url.substringAfterLast('/').substringBefore('?')
+            cleanUrl.substringAfterLast('/').substringBefore('?')
                 .ifBlank { "download_${System.currentTimeMillis()}" }
         }
-        Log.d(TAG, "enqueue: origin=${LogRedactor.url(url)} fileName=$safeName headers=${headers.keys} size=$size")
+        Log.d(TAG, "enqueue: origin=${LogRedactor.url(cleanUrl)} fileName=$safeName headers=${headers.keys} size=$size")
         val id = dao.insert(
             DownloadTaskEntity(
-                url = url,
+                url = cleanUrl,
                 fileName = safeName,
                 requestHeadersJson = encodeHeaders(headers),
                 platform = platform
@@ -572,6 +578,9 @@ class DownloadManager(
     private suspend fun runTask(id: Long, headers: Map<String, String>) {
         // 协程已被取消（暂停/删除）：直接退出，不写状态
         if (!isTaskActive()) return
+        if (wifiOnlyProvider() && !isWifiConnected()) {
+            throw IllegalStateException("已开启仅 Wi-Fi 下载，请连接 Wi-Fi 后重试")
+        }
         val task = dao.get(id) ?: return
         dao.updateStatus(id, DownloadTaskEntity.STATUS_DOWNLOADING)
         taskStartTimes[id] = System.currentTimeMillis()
@@ -1118,6 +1127,60 @@ class DownloadManager(
                 delay(waitMs)
             }
         }
+    }
+
+    /** 检测当前是否处于 Wi-Fi / 有线网络环境 */
+    private fun isWifiConnected(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    /** 扫描下载临时分片与残留合并缓存体积（字节） */
+    fun scanTempCacheBytes(): Long {
+        var total = 0L
+        val tmpRoot = File(cacheBase(), "download_tmp")
+        if (tmpRoot.exists()) {
+            tmpRoot.walkTopDown().filter { it.isFile }.forEach { total += it.length() }
+        }
+        context.cacheDir.listFiles { f ->
+            f.isFile && (f.name.startsWith("merged_") || f.name.startsWith("hls_"))
+        }?.forEach { total += it.length() }
+        return total
+    }
+
+    /** 清理非活跃任务的孤儿临时分片与残留合并文件，返回释放的字节数 */
+    suspend fun clearOrphanTempCache(): Long = withContext(Dispatchers.IO) {
+        val protectedIds = synchronized(jobsLock) { activeJobs.keys.toSet() }
+        var freed = 0L
+        val tmpRoot = File(cacheBase(), "download_tmp")
+        tmpRoot.listFiles()?.forEach { dir ->
+            val taskId = dir.name.toLongOrNull()
+            val task = if (taskId != null) runCatching { dao.get(taskId) }.getOrNull() else null
+            val keep = taskId != null && (
+                taskId in protectedIds ||
+                    task?.status == DownloadTaskEntity.STATUS_DOWNLOADING ||
+                    task?.status == DownloadTaskEntity.STATUS_PENDING ||
+                    task?.status == DownloadTaskEntity.STATUS_PAUSED
+                )
+            if (!keep) {
+                dir.walkTopDown().filter { it.isFile }.forEach { freed += it.length() }
+                dir.deleteRecursively()
+            }
+        }
+        context.cacheDir.listFiles { f ->
+            f.isFile && (f.name.startsWith("merged_") || f.name.startsWith("hls_"))
+        }?.forEach { f ->
+            val taskId = f.name.substringAfter('_').toLongOrNull()
+            if (taskId == null || taskId !in protectedIds) {
+                val len = f.length()
+                if (f.delete()) freed += len
+            }
+        }
+        freed
     }
 
     /** 下载临时文件缓存根目录：外部缓存（/storage/emulated/0/Android/data/com.yunx.cloud/cache），

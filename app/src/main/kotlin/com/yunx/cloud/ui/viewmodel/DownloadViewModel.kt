@@ -85,6 +85,27 @@ class DownloadViewModel(private val manager: DownloadManager) : ViewModel() {
         }.forEach { manager.start(it.id) }
     }
 
+    /** 一键重试全部失败任务 */
+    fun retryAllFailed(): Int {
+        val failed = tasks.value.filter { it.status == DownloadTaskEntity.STATUS_FAILED }
+        failed.forEach { manager.start(it.id) }
+        if (failed.isNotEmpty()) {
+            SnackbarController.show("已重新启动 ${failed.size} 个失败任务")
+        }
+        return failed.size
+    }
+
+    /** 扫描下载临时分片与残留缓存大小（字节） */
+    fun scanTempCacheBytes(): Long = manager.scanTempCacheBytes()
+
+    /** 清理孤儿下载临时分片缓存并回调释放字节数 */
+    fun clearOrphanTempCache(onResult: (Long) -> Unit) {
+        viewModelScope.launch {
+            val freed = manager.clearOrphanTempCache()
+            onResult(freed)
+        }
+    }
+
     /** 删除全部任务（可同时删除已保存到本地的文件） */
     fun removeAll(deleteLocal: Boolean = false) {
         tasks.value.toList().forEach { manager.remove(it.id, deleteLocal) }

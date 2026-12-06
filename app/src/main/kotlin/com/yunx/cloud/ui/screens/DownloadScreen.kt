@@ -147,14 +147,23 @@ import com.yunx.cloud.ui.components.surfaceLiquidGlass
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.ui.platform.testTag
+import com.yunx.cloud.data.prefs.SettingsRepository
+import com.yunx.cloud.data.tools.NetworkDiagnostics
 import com.yunx.cloud.ui.components.LocalScrollParallax
 import com.yunx.cloud.ui.components.ObsidianAtmosphereCanvas
 import com.yunx.cloud.ui.components.fresnelRim
@@ -166,10 +175,20 @@ import com.yunx.cloud.ui.theme.LocalObsidianPalette
 import com.yunx.cloud.ui.theme.MonoFontFamily
 import com.yunx.cloud.ui.theme.SpaceGroteskFontFamily
 import com.yunx.cloud.ui.theme.YunXTextStyles
+import com.yunx.cloud.ui.tools.FileHashVerifierDialog
+import com.yunx.cloud.ui.tools.StorageRadarDialog
+import com.yunx.cloud.ui.tools.TaskDiagnosticsDialog
 import com.yunx.cloud.ui.viewmodel.DownloadViewModel
 import com.yunx.cloud.ui.viewmodel.DriveQuotaViewModel
 import java.io.File
 import java.util.Calendar
+
+private enum class DownloadQueueSort(val label: String) {
+    NEWEST("最新优先"),
+    SIZE_DESC("按体积"),
+    NAME_ASC("按名称"),
+    STATUS("按状态")
+}
 
 /** iOS 分组图标配色（浅色底 + 系统色） */
 private fun iosTint(color: Color): Pair<Color, Color> = color.copy(alpha = 0.14f) to color
@@ -192,17 +211,28 @@ fun DownloadScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
-    // 分类与搜索（按来源/状态筛选 + 任务名搜索）
+    var diagnosticsTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var hashVerifyTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var showStorageRadar by remember { mutableStateOf(false) }
+
+    // 全局实时带宽/并发/Wi-Fi 控制舱状态（新功能 4，直写 SettingsRepository 立即生效）
+    val settings = remember(context) { SettingsRepository(context) }
+    var speedLimitBytes by remember { mutableStateOf(settings.downloadSpeedLimit) }
+    var maxConcurrent by remember { mutableStateOf(settings.maxConcurrentDownloads) }
+    var wifiOnly by remember { mutableStateOf(settings.wifiOnlyDownload) }
+
+    // 分类、搜索与智能排序（新功能 5）
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf(DownloadStatusFilter.ALL) }
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) } // null=全部来源
+    var sortMode by rememberSaveable { mutableStateOf(DownloadQueueSort.NEWEST) }
     // 统计页入口
     var showStats by rememberSaveable { mutableStateOf(false) }
 
-    // 过滤后的任务列表（搜索 + 状态 + 来源）
-    val filteredTasks = remember(tasks, searchQuery, statusFilter, sourceFilter) {
+    // 过滤并排序后的任务列表
+    val filteredTasks = remember(tasks, searchQuery, statusFilter, sourceFilter, sortMode) {
         val query = searchQuery.trim()
-        tasks.filter { task ->
+        val matched = tasks.filter { task ->
             if (query.isNotBlank() && !task.fileName.contains(query, ignoreCase = true)) {
                 return@filter false
             }
@@ -222,6 +252,20 @@ fun DownloadScreen(
                 else -> if (task.platform != sourceFilter) return@filter false
             }
             true
+        }
+        when (sortMode) {
+            DownloadQueueSort.NEWEST -> matched
+            DownloadQueueSort.SIZE_DESC -> matched.sortedByDescending { it.totalSize }
+            DownloadQueueSort.NAME_ASC -> matched.sortedBy { it.fileName.lowercase() }
+            DownloadQueueSort.STATUS -> matched.sortedBy {
+                when (it.status) {
+                    DownloadTaskEntity.STATUS_DOWNLOADING -> 0
+                    DownloadTaskEntity.STATUS_PENDING -> 1
+                    DownloadTaskEntity.STATUS_PAUSED -> 2
+                    DownloadTaskEntity.STATUS_FAILED -> 3
+                    else -> 4
+                }
+            }
         }
     }
     // 下载统计摘要（今日/本周下载量 + 成功率）
@@ -299,7 +343,29 @@ fun DownloadScreen(
                         color = if (activeCount > 0) palette.accentPrimary else palette.inkMuted
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                val radarInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .liquidGlassPill(shape = CircleShape, accentTint = IosOrange, selected = false)
+                        .obsidianSpringPress(radarInteraction)
+                        .clickable(
+                            interactionSource = radarInteraction,
+                            indication = null,
+                            onClick = { showStorageRadar = true }
+                        )
+                        .testTag("download_storage_radar_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = "存储空间与缓存清理",
+                        tint = IosOrange,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 val addBtnInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
@@ -341,7 +407,45 @@ fun DownloadScreen(
                             summary = summary,
                             onStatsClick = { showStats = true }
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // 实时带宽、并发与 Wi-Fi 快捷控制舱（新功能 4）
+                        BandwidthControlStrip(
+                            speedLimitBytes = speedLimitBytes,
+                            maxConcurrent = maxConcurrent,
+                            wifiOnly = wifiOnly,
+                            sortMode = sortMode,
+                            onCycleSpeedLimit = {
+                                val presets = listOf(0L, 5L * 1024 * 1024, 2L * 1024 * 1024, 1L * 1024 * 1024)
+                                val idx = presets.indexOf(speedLimitBytes)
+                                val next = presets[(idx + 1) % presets.size]
+                                speedLimitBytes = next
+                                settings.downloadSpeedLimit = next
+                                SnackbarController.show(
+                                    if (next == 0L) "已切换为全速下载" else "全局限速已设为 ${next / (1024 * 1024)} MB/s"
+                                )
+                            },
+                            onCycleConcurrency = {
+                                val next = when (maxConcurrent) {
+                                    1 -> 2
+                                    2 -> 3
+                                    else -> 1
+                                }
+                                maxConcurrent = next
+                                settings.maxConcurrentDownloads = next
+                                SnackbarController.show("最大同时下载任务数：$next")
+                            },
+                            onToggleWifiOnly = {
+                                val next = !wifiOnly
+                                wifiOnly = next
+                                settings.wifiOnlyDownload = next
+                                SnackbarController.show(if (next) "已开启仅 Wi-Fi 下载" else "已允许蜂窝网络下载")
+                            },
+                            onCycleSort = {
+                                val entries = DownloadQueueSort.entries
+                                sortMode = entries[(sortMode.ordinal + 1) % entries.size]
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                     // 任务名搜索
                     DownloadSearchField(
                         query = searchQuery,
@@ -352,7 +456,7 @@ fun DownloadScreen(
                             sourceFilter = null
                         }
                     )
-                    Spacer(modifier = Modifier.height(9.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     // 状态 / 来源筛选（极简软色胶囊，不突出）
                     DownloadFilterChips(
                         statusFilter = statusFilter,
@@ -362,7 +466,8 @@ fun DownloadScreen(
                         onSourceSelected = { sourceFilter = it }
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    // 批量操作：行内文本动作（无卡片框体）
+                    // 批量操作：含一键重试全部失败（新功能 5）
+                    val failedCount = tasks.count { it.status == DownloadTaskEntity.STATUS_FAILED }
                     IosDownloadBatchBar(
                         hasActive = tasks.any {
                             it.status == DownloadTaskEntity.STATUS_DOWNLOADING ||
@@ -372,14 +477,16 @@ fun DownloadScreen(
                             it.status == DownloadTaskEntity.STATUS_PAUSED ||
                                 it.status == DownloadTaskEntity.STATUS_FAILED
                         },
+                        failedCount = failedCount,
                         onPauseAll = { viewModel.pauseAll() },
                         onResumeAll = { viewModel.resumeAll() },
+                        onRetryFailed = { viewModel.retryAllFailed() },
                         onDeleteAll = { showDeleteAllConfirm = true }
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     // 筛选 / 来源切换：列表整体淡入淡出 + 轻微纵向滑动（原生弹簧），避免内容突变导致跳动
                     AnimatedContent(
-                        targetState = statusFilter to sourceFilter,
+                        targetState = Triple(statusFilter, sourceFilter, sortMode),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -395,7 +502,8 @@ fun DownloadScreen(
                             onPause = { viewModel.pause(it) },
                             onResume = { viewModel.resume(it) },
                             onRemove = { pendingDelete = it },
-                            onRedownload = { viewModel.redownload(it) }
+                            onRedownload = { viewModel.redownload(it) },
+                            onInspect = { diagnosticsTarget = it }
                         )
                     }
                     }
@@ -459,6 +567,49 @@ fun DownloadScreen(
                 }
             }
         }
+    }
+
+    // 任务诊断透视弹窗（新功能 8）
+    diagnosticsTarget?.let { task ->
+        TaskDiagnosticsDialog(
+            task = task,
+            onVerifyHash = {
+                diagnosticsTarget = null
+                hashVerifyTarget = task
+            },
+            onShareFile = {
+                diagnosticsTarget = null
+                val shared = NetworkDiagnostics.shareDownloadedFile(context, task.savePath, task.fileName)
+                if (!shared) SnackbarController.show("无法分享该文件，请确认文件仍在本地")
+            },
+            onRedownload = {
+                diagnosticsTarget = null
+                viewModel.redownload(task)
+            },
+            onDelete = {
+                diagnosticsTarget = null
+                pendingDelete = task
+            },
+            onDismiss = { diagnosticsTarget = null }
+        )
+    }
+
+    // 文件完整性校验仪弹窗（新功能 3）
+    hashVerifyTarget?.let { task ->
+        FileHashVerifierDialog(
+            initialPath = task.savePath,
+            initialFileName = task.fileName,
+            onDismiss = { hashVerifyTarget = null }
+        )
+    }
+
+    // 存储雷达与临时分片清理弹窗（新功能 7）
+    if (showStorageRadar) {
+        StorageRadarDialog(
+            scanTempCacheBytes = { viewModel.scanTempCacheBytes() },
+            onClearOrphanCache = { cb -> viewModel.clearOrphanTempCache(cb) },
+            onDismiss = { showStorageRadar = false }
+        )
     }
 
     // 统计页（功能 6）：今日/本周下载量、成功率、网盘配额
@@ -536,19 +687,79 @@ private fun IosCheckBoxRow(
     }
 }
 
+/** 实时带宽、并发、仅 Wi-Fi 与队列排序液态玻璃快捷控制条（新功能 4 & 5） */
+@Composable
+private fun BandwidthControlStrip(
+    speedLimitBytes: Long,
+    maxConcurrent: Int,
+    wifiOnly: Boolean,
+    sortMode: DownloadQueueSort,
+    onCycleSpeedLimit: () -> Unit,
+    onCycleConcurrency: () -> Unit,
+    onToggleWifiOnly: () -> Unit,
+    onCycleSort: () -> Unit
+) {
+    val palette = LocalObsidianPalette.current
+    val speedLabel = if (speedLimitBytes <= 0L) "全速" else "${speedLimitBytes / (1024 * 1024)}M/s"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IosBatchAction(
+            icon = Icons.Outlined.Speed,
+            text = "限速:$speedLabel",
+            enabled = true,
+            tint = if (speedLimitBytes > 0L) IosOrange else palette.accentPrimary,
+            onClick = onCycleSpeedLimit,
+            modifier = Modifier.testTag("download_speed_limit_chip")
+        )
+        IosBatchAction(
+            icon = Icons.Outlined.Download,
+            text = "并发:${maxConcurrent}任务",
+            enabled = true,
+            tint = palette.accentPrimary,
+            onClick = onCycleConcurrency,
+            modifier = Modifier.testTag("download_concurrency_chip")
+        )
+        IosBatchAction(
+            icon = Icons.Outlined.Wifi,
+            text = if (wifiOnly) "仅Wi-Fi" else "全网络",
+            enabled = true,
+            tint = if (wifiOnly) IosGreen else palette.inkSecondary,
+            onClick = onToggleWifiOnly,
+            modifier = Modifier.testTag("download_wifi_only_chip")
+        )
+        IosBatchAction(
+            icon = Icons.AutoMirrored.Outlined.Sort,
+            text = sortMode.label,
+            enabled = true,
+            tint = if (sortMode != DownloadQueueSort.NEWEST) palette.accentPrimary else palette.inkSecondary,
+            onClick = onCycleSort,
+            modifier = Modifier.testTag("download_sort_chip")
+        )
+    }
+}
+
 /** 黑曜石液态玻璃批量操作胶囊行 */
 @Composable
 private fun IosDownloadBatchBar(
     hasActive: Boolean,
     hasResumable: Boolean,
+    failedCount: Int,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
+    onRetryFailed: () -> Unit,
     onDeleteAll: () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -567,7 +778,16 @@ private fun IosDownloadBatchBar(
             tint = IosGreen,
             onClick = onResumeAll
         )
-        Spacer(modifier = Modifier.weight(1f))
+        if (failedCount > 0) {
+            IosBatchAction(
+                icon = Icons.Outlined.Refresh,
+                text = "重试失败($failedCount)",
+                enabled = true,
+                tint = IosOrange,
+                onClick = onRetryFailed,
+                modifier = Modifier.testTag("download_retry_failed_button")
+            )
+        }
         IosBatchAction(
             icon = Icons.Outlined.Delete,
             text = "清空队列",
@@ -716,7 +936,8 @@ private fun DownloadTaskList(
     onPause: (Long) -> Unit,
     onResume: (Long) -> Unit,
     onRemove: (DownloadTaskEntity) -> Unit,
-    onRedownload: (DownloadTaskEntity) -> Unit
+    onRedownload: (DownloadTaskEntity) -> Unit,
+    onInspect: (DownloadTaskEntity) -> Unit
 ) {
     val parallax = LocalScrollParallax.current
     val listState = rememberLazyListState()
@@ -732,7 +953,7 @@ private fun DownloadTaskList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 128.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (filteredTasks.isEmpty()) {
@@ -767,6 +988,7 @@ private fun DownloadTaskList(
                     onResume = { onResume(task.id) },
                     onRemove = { onRemove(task) },
                     onRedownload = { onRedownload(task) },
+                    onInspect = { onInspect(task) },
                     // 任务插入/移除/状态变化时原位动画（iOS 列表动效）
                     modifier = Modifier.animateItem()
                 )
@@ -800,6 +1022,7 @@ private fun IosDownloadTaskCard(
     onResume: () -> Unit,
     onRemove: () -> Unit,
     onRedownload: () -> Unit,
+    onInspect: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -835,7 +1058,7 @@ private fun IosDownloadTaskCard(
                 }
             )
             .combinedClickable(
-                onClick = {},
+                onClick = onInspect,
                 onLongClick = { showMenu = true }
             )
     ) {
@@ -911,7 +1134,7 @@ private fun IosDownloadTaskCard(
                         contentDescription = "重试",
                         onClick = onResume
                     )
-                    DownloadTaskEntity.STATUS_COMPLETED -> Row {
+                    DownloadTaskEntity.STATUS_COMPLETED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // APK 文件：额外显示「安装」按钮
                         if (task.fileName.endsWith(".apk", true)) {
                             IosCircleButton(
@@ -921,6 +1144,16 @@ private fun IosDownloadTaskCard(
                                 onClick = { installApk(context, task.savePath, task.fileName) }
                             )
                         }
+                        // 新功能 6：一键系统分享已完成文件
+                        IosCircleButton(
+                            icon = Icons.Outlined.Share,
+                            tint = IosGreen,
+                            contentDescription = "分享文件",
+                            onClick = {
+                                val ok = NetworkDiagnostics.shareDownloadedFile(context, task.savePath, task.fileName)
+                                if (!ok) SnackbarController.show("无法分享，请确认文件仍在本地")
+                            }
+                        )
                         IosCircleButton(
                             icon = Icons.Outlined.OpenInNew,
                             tint = IosBlue,
@@ -1002,6 +1235,13 @@ private fun IosDownloadTaskCard(
                     color = iosSecondaryLabelColor(),
                     modifier = Modifier.weight(1f)
                 )
+                IosTextAction(
+                    text = "诊断",
+                    tint = palette.accentPrimary,
+                    icon = Icons.Outlined.Info,
+                    onClick = onInspect
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 IosTextAction(
                     text = "删除",
                     tint = IosRed,

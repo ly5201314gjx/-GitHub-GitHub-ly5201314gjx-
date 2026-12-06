@@ -256,6 +256,11 @@ fun MainScreen() {
             )
         }
     }
+    val scrubToTab: (MainTab) -> Unit = { target ->
+        scope.launch {
+            pagerState.scrollToPage(target.ordinal)
+        }
+    }
 
     var pendingStoragePermission by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     val storagePermissionLauncher = rememberLauncherForActivityResult(
@@ -386,6 +391,11 @@ fun MainScreen() {
         downloadTasks.count {
             it.status == DownloadTaskEntity.STATUS_DOWNLOADING || it.status == DownloadTaskEntity.STATUS_PENDING
         }
+    }
+    val connectedDrivesCount = remember(
+        quarkAccount, ucAccount, xunleiAccount, baiduAccount, c139Account, pan123Account
+    ) {
+        listOf(quarkAccount, ucAccount, xunleiAccount, baiduAccount, c139Account, pan123Account).count { it != null }
     }
     val totalLiveSpeed = remember(downloadTasks, downloadStats) {
         downloadTasks
@@ -683,7 +693,12 @@ fun MainScreen() {
                                 c139CloudViewModel = c139CloudViewModel,
                                 ucCloudViewModel = ucCloudViewModel,
                                 pan123CloudViewModel = pan123CloudViewModel,
-                                onOpenBookmarks = { showBookmarks = true }
+                                downloadViewModel = downloadViewModel,
+                                connectedDrivesCount = connectedDrivesCount,
+                                activeDownloadCount = activeDownloadCount,
+                                onOpenBookmarks = { showBookmarks = true },
+                                onOpenDrives = { navigateToTab(MainTab.Drive) },
+                                onOpenDownloads = { navigateToTab(MainTab.Download) }
                             )
                             MainTab.Drive -> DriveScreen(
                                 scrollBehavior = scrollBehavior,
@@ -817,6 +832,7 @@ fun MainScreen() {
                         currentTab = currentTab,
                         pagerProgress = pagerProgress,
                         onTabSelected = navigateToTab,
+                        onTabScrubbed = scrubToTab,
                         backdrop = backgroundBackdrop,
                     )
                 }
@@ -1044,6 +1060,7 @@ private fun MainBottomBar(
     currentTab: MainTab,
     pagerProgress: () -> Float,
     onTabSelected: (MainTab) -> Unit,
+    onTabScrubbed: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop,
 ) {
@@ -1062,6 +1079,7 @@ private fun MainBottomBar(
         selectedIndex = { currentTab.ordinal },
         pagerProgress = pagerProgress,
         onSelected = { onTabSelected(MainTab.values()[it]) },
+        onScrubSelected = { onTabScrubbed(MainTab.values()[it]) },
         backdrop = backdrop,
         tabsCount = MainTab.values().size,
         isBlurEnabled = liquidGlassSupported,

@@ -213,7 +213,9 @@ class Pan123Api(
         checkOk(json, "获取下载链接失败")
         val data = json.optJSONObject("data") ?: return@withContext null
         val downloadUrl = data.optString("DownloadURL")
-        if (downloadUrl.isBlank()) return@withContext null
+            .ifBlank { data.optString("DownloadUrl") }
+            .ifBlank { data.optString("downloadUrl") }
+        if (downloadUrl.isBlank()) throw IllegalStateException("未返回下载直链")
         // download-v2 包装 URL → Base64 解码 params 得真实 CDN 文件 URL（文档 §5.3.1）
         val decoded = decodeDownloadUrl(downloadUrl) ?: downloadUrl
         // 同样循环跟随可能存在的 redirect_url（auto_redirect=0）
@@ -246,7 +248,7 @@ class Pan123Api(
             Pair(files, next)
         }
 
-    /** 个人盘下载信息：POST /api/file/download_info（注意无 /b/，文档 §5.5）。返回真实直链 */
+    /** 个人盘下载信息：POST /api/file/download_info（注意无 /b/，失败自动回退 /b/api/file/download_info）。返回真实直链 */
     suspend fun getDownloadLink(file: ShareFile, token: String): DownloadLink? = withContext(Dispatchers.IO) {
         val (s3keyFlag, etag, _) = decodeToken(file.fidToken)
         val body = JSONObject()
@@ -257,22 +259,34 @@ class Pan123Api(
             .put("type", 0)
             .put("fileName", file.fname)
             .put("size", file.fsize)
-        val json = postAuth(
-            Pan123Constants.FILE_DOWNLOAD_INFO_URL,
-            "/api/file/download_info",
-            body.toString(),
-            token
-        )
-        checkOk(json, "获取下载链接失败")
-        val data = json.optJSONObject("data") ?: return@withContext null
+            .toString()
+        val json = runCatching {
+            val primary = postAuth(
+                Pan123Constants.FILE_DOWNLOAD_INFO_URL,
+                "/api/file/download_info",
+                body,
+                token
+            )
+            checkOk(primary, "获取下载链接失败")
+            primary
+        }.getOrElse {
+            val fallback = postAuth(
+                "${Pan123Constants.API_BASE}/b/api/file/download_info",
+                "/b/api/file/download_info",
+                body,
+                token,
+                platform = Pan123Constants.PLATFORM_ANDROID,
+                appVersion = Pan123Constants.APP_VERSION_ANDROID
+            )
+            checkOk(fallback, "获取下载链接失败")
+            fallback
+        }
+        val data = json.optJSONObject("data") ?: throw IllegalStateException("未返回下载数据")
         val raw = data.optString("DownloadUrl")
-        if (raw.isBlank()) return@withContext null
-        // ★ 个人盘同样存在 download-v2?params=<base64> 包装（Web 平台头触发，Web 中转页不是可下载直链）：
-        //   统一过 decodeDownloadUrl——能解码就给真实 CDN 直链；直链形态 decode 返回 null 回退 raw。
-        //   绝不能用 startsWith("http") 短路：中转页 URL 同样以 http 开头，无法区分。
+            .ifBlank { data.optString("DownloadURL") }
+            .ifBlank { data.optString("downloadUrl") }
+        if (raw.isBlank()) throw IllegalStateException("服务端未返回有效下载直链")
         val decoded = decodeDownloadUrl(raw) ?: raw
-        // ★ 解码直链带 auto_redirect=0 时，CDN 返回 JSON（data.redirect_url）而非直接文件：
-        //   取链阶段循环跟随 redirect_url，交给下载引擎的必须是最终可下载地址。
         val url = followRedirectUrl(decoded)
         DownloadLink(
             fid = file.fid,

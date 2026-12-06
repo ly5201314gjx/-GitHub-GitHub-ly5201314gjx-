@@ -79,6 +79,10 @@ import com.yunx.cloud.ui.components.NativeSpringSoft
 import com.yunx.cloud.ui.components.iosLabelColor
 import com.yunx.cloud.ui.components.iosSecondaryLabelColor
 import com.yunx.cloud.ui.resolve.DownloadLinkDialog
+import com.yunx.cloud.ui.tools.CloudFilterSortBar
+import com.yunx.cloud.ui.tools.CloudSortMode
+import com.yunx.cloud.ui.tools.CloudTypeFilter
+import com.yunx.cloud.ui.tools.filterAndSortShareFiles
 import com.yunx.cloud.ui.viewmodel.XunleiCloudUiState
 import com.yunx.cloud.ui.viewmodel.XunleiCloudViewModel
 
@@ -183,7 +187,9 @@ fun XunleiCloudScreen(
                     val listState = rememberLazyListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 网盘内搜索框（固定显示在顶部，不随列表滚动；多选模式下隐藏，避免与批量操作冲突）
+                        var typeFilter by remember { mutableStateOf(CloudTypeFilter.ALL) }
+                        var sortMode by remember { mutableStateOf(CloudSortMode.DEFAULT) }
+                        // 网盘内搜索与多维排序筛选栏（多选模式下隐藏，避免与批量操作冲突）
                         if (!viewModel.multiSelectMode) {
                             IosSearchField(
                                 value = searchQuery,
@@ -192,12 +198,16 @@ fun XunleiCloudScreen(
                                 onClear = { searchQuery = "" },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
+                            CloudFilterSortBar(
+                                typeFilter = typeFilter,
+                                sortMode = sortMode,
+                                onTypeSelected = { typeFilter = it },
+                                onCycleSort = { sortMode = sortMode.next() }
+                            )
                         }
-                        // 搜索过滤后的文件列表（空关键词显示全部）
-                        val visibleFiles = remember(s.files, searchQuery) {
-                            val q = searchQuery.trim()
-                            if (q.isEmpty()) s.files
-                            else s.files.filter { it.fname.contains(q, ignoreCase = true) }
+                        // 搜索 + 类型筛选 + 多维排序后的文件列表
+                        val visibleFiles = remember(s.files, searchQuery, typeFilter, sortMode) {
+                            filterAndSortShareFiles(s.files, searchQuery, typeFilter, sortMode)
                         }
                         PullToRefreshBox(
                             isRefreshing = viewModel.refreshing,

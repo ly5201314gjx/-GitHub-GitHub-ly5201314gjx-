@@ -379,7 +379,7 @@ class XunleiApi(
         }) { data -> data.optString("id").takeIf { it.isNotBlank() } }
     }
 
-    /** 文件详情（返回下载直链 links.application/octet-stream.url） */
+    /** 文件详情（返回下载直链 links.application/octet-stream.url，按需回退 web_content_link / 其他 links 键） */
     suspend fun getFileDetail(
         fileId: String,
         accessToken: String,
@@ -392,11 +392,37 @@ class XunleiApi(
             panRequest(url, accessToken, deviceId, t)
         }) { data ->
             val links = data.optJSONObject("links")
-            val urlStr = links?.optJSONObject("application/octet-stream")?.optString("url")
-                ?: data.optString("web_content_link")
-                ?: ""
+            var urlStr = links?.optJSONObject("application/octet-stream")
+                ?.optString("url")
+                ?.takeIf { it.isNotBlank() }
+                ?: data.optString("web_content_link").takeIf { it.isNotBlank() }
+            if (urlStr.isNullOrBlank() && links != null) {
+                val keys = links.keys()
+                while (keys.hasNext() && urlStr.isNullOrBlank()) {
+                    val key = keys.next()
+                    urlStr = links.optJSONObject(key)?.optString("url")?.takeIf { it.isNotBlank() }
+                }
+            }
+            if (urlStr.isNullOrBlank()) {
+                val medias = data.optJSONArray("medias")
+                if (medias != null) {
+                    for (i in 0 until medias.length()) {
+                        val candidate = medias.optJSONObject(i)
+                            ?.optJSONObject("link")
+                            ?.optString("url")
+                            ?.takeIf { it.isNotBlank() }
+                        if (candidate != null) {
+                            urlStr = candidate
+                            break
+                        }
+                    }
+                }
+            }
+            if (urlStr.isNullOrBlank()) {
+                throw QuarkApiException("迅雷未返回有效下载直链")
+            }
             DownloadLink(
-                fid = data.optString("id"),
+                fid = data.optString("id").ifBlank { fileId },
                 filename = data.optString("name"),
                 downloadUrl = urlStr,
                 size = data.optLong("size")

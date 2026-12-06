@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -352,13 +353,13 @@ fun DriveScreen(
                     onRefresh = { driveQuotaViewModel.loadAll() },
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    val connectedRows = remember(connectedEntries) { connectedEntries.chunked(2) }
+                    val availableRows = remember(availableEntries) { availableEntries.chunked(2) }
                     LazyColumn(
                         state = listState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 156.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // 1. 空间页眉 + 刷新触发胶囊
                         item(key = "drive_header") {
@@ -443,36 +444,56 @@ fun DriveScreen(
                             )
                         }
 
-                        // 3. 已接入网盘 2 列空间 Bento 矩阵
+                        // 3. 已接入网盘 2 列空间 Bento 矩阵（直接展平为 LazyColumn 行，确保 120fps 顺畅上下滚动）
                         if (connectedEntries.isNotEmpty()) {
-                            item(key = "connected_bento_section") {
-                                BentoCollapsibleSection(
+                            item(key = "connected_bento_header") {
+                                BentoSectionHeaderBar(
                                     title = "在线云端节点",
-                                    subtitle = "点击磁贴直接进入云盘目录浏览与高速下载",
+                                    subtitle = "点击磁贴进入目录浏览 · 支持多线程分片直下",
                                     countBadge = "${connectedEntries.size}",
                                     icon = Icons.Outlined.CloudDone,
                                     accentColor = palette.accentEmerald,
                                     expanded = connectedExpanded,
                                     onToggle = { connectedExpanded = !connectedExpanded }
-                                ) {
-                                    DriveBentoGrid(entries = connectedEntries, isConnected = true)
+                                )
+                            }
+                            if (connectedExpanded) {
+                                itemsIndexed(
+                                    items = connectedRows,
+                                    key = { idx, row -> "connected_row_${idx}_${row.first().account.id}" }
+                                ) { _, rowItems ->
+                                    DriveBentoRow(
+                                        rowItems = rowItems,
+                                        isConnected = true,
+                                        modifier = Modifier.animateItem()
+                                    )
                                 }
                             }
                         }
 
-                        // 4. 可接入平台 2 列空间 Bento 矩阵
+                        // 4. 可接入平台 2 列空间 Bento 矩阵（直接展平为 LazyColumn 行，解决无法上下滑动选择其他网盘）
                         if (availableEntries.isNotEmpty()) {
-                            item(key = "available_bento_section") {
-                                BentoCollapsibleSection(
+                            item(key = "available_bento_header") {
+                                BentoSectionHeaderBar(
                                     title = if (connectedEntries.isEmpty()) "支持接入的网盘矩阵" else "扩展接入节点",
-                                    subtitle = "凭证仅存储于本地加密数据库，安全可控",
+                                    subtitle = "上下滑动选择任意网盘 · 本地加密存储凭证",
                                     countBadge = "${availableEntries.size}",
                                     icon = Icons.Outlined.CloudQueue,
                                     accentColor = palette.accentPrimary,
                                     expanded = availableExpanded,
                                     onToggle = { availableExpanded = !availableExpanded }
-                                ) {
-                                    DriveBentoGrid(entries = availableEntries, isConnected = false)
+                                )
+                            }
+                            if (availableExpanded) {
+                                itemsIndexed(
+                                    items = availableRows,
+                                    key = { idx, row -> "available_row_${idx}_${row.first().account.id}" }
+                                ) { _, rowItems ->
+                                    DriveBentoRow(
+                                        rowItems = rowItems,
+                                        isConnected = false,
+                                        modifier = Modifier.animateItem()
+                                    )
                                 }
                             }
                         }
@@ -681,17 +702,16 @@ private fun StorageObservatoryGlassCard(
     }
 }
 
-/** 可折叠 Bento 网格分区头部 + 内容容器 */
+/** 可折叠 Bento 网格分区头部（展平到 LazyColumn 后不阻断父列表测量与滚动） */
 @Composable
-private fun BentoCollapsibleSection(
+private fun BentoSectionHeaderBar(
     title: String,
     subtitle: String,
     countBadge: String,
     icon: ImageVector,
     accentColor: Color,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    content: @Composable () -> Unit
+    onToggle: () -> Unit
 ) {
     val palette = LocalObsidianPalette.current
     val haptic = LocalHapticFeedback.current
@@ -702,135 +722,112 @@ private fun BentoCollapsibleSection(
         label = "bentoSectionChevron"
     )
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .obsidianSpringPress(interaction, pressedScale = 0.985f)
+            .liquidGlassSurface(
+                shape = RoundedCornerShape(18.dp),
+                elevated = false,
+                accentTint = accentColor
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggle()
+                }
+            )
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .obsidianSpringPress(interaction, pressedScale = 0.985f)
-                .liquidGlassSurface(
-                    shape = RoundedCornerShape(18.dp),
-                    elevated = false,
-                    accentTint = accentColor
-                )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggle()
-                    }
-                )
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .size(32.dp)
+                .liquidGlassPill(
+                    shape = RoundedCornerShape(10.dp),
+                    accentTint = accentColor,
+                    selected = true
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .liquidGlassPill(
-                        shape = RoundedCornerShape(10.dp),
-                        accentTint = accentColor,
-                        selected = true
-                    ),
-                contentAlignment = Alignment.Center
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(17.dp)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.inkPrimary
                 )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                Box(
+                    modifier = Modifier
+                        .liquidGlassPill(
+                            shape = RoundedCornerShape(7.dp),
+                            accentTint = accentColor,
+                            selected = true
+                        )
+                        .padding(horizontal = 7.dp, vertical = 1.5.dp)
                 ) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.inkPrimary
+                        text = countBadge,
+                        style = YunXTextStyles.TelemetryCaption,
+                        fontSize = 10.sp,
+                        color = accentColor
                     )
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassPill(
-                                shape = RoundedCornerShape(7.dp),
-                                accentTint = accentColor,
-                                selected = true
-                            )
-                            .padding(horizontal = 7.dp, vertical = 1.5.dp)
-                    ) {
-                        Text(
-                            text = countBadge,
-                            style = YunXTextStyles.TelemetryCaption,
-                            fontSize = 10.sp,
-                            color = accentColor
-                        )
-                    }
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = palette.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (expanded) "收起" else "展开",
-                tint = palette.inkSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(chevronRotation)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
+                color = palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(NativeSpringSoft) + expandVertically(
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-            ),
-            exit = fadeOut(NativeSpringSoft) + shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
-            )
-        ) {
-            content()
-        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = if (expanded) "收起" else "展开",
+            tint = palette.inkSecondary,
+            modifier = Modifier
+                .size(20.dp)
+                .rotate(chevronRotation)
+        )
     }
 }
 
-/** 2 列空间 Bento 液态玻璃网盘卡片网格 */
+/** 2 列空间 Bento 液态玻璃网盘单行 */
 @Composable
-private fun DriveBentoGrid(
-    entries: List<DriveEntry>,
-    isConnected: Boolean
+private fun DriveBentoRow(
+    rowItems: List<DriveEntry>,
+    isConnected: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        entries.chunked(2).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                rowItems.forEach { entry ->
-                    DriveBentoVaultCard(
-                        entry = entry,
-                        isConnected = isConnected,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
+        rowItems.forEach { entry ->
+            DriveBentoVaultCard(
+                entry = entry,
+                isConnected = isConnected,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (rowItems.size == 1) {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

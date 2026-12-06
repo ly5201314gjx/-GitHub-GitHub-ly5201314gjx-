@@ -378,10 +378,47 @@ class QuarkApi(
         }.getOrNull()
     }
 
-    /** 6.1 获取下载直链 */
-    suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withContext(Dispatchers.IO) {
+    /** 6.1 获取下载直链（含自动刷新 __puus 重试，兼容网盘个人文件与分享转存文件） */
+    suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? =
+        getDownloadLinkWithCookie(fid, cookie).first
+
+    /**
+     * 获取下载直链并返回实际生效的 Cookie（若触发了 __puus 刷新，调用方应使用返回的最新 Cookie 下载）。
+     */
+    suspend fun getDownloadLinkWithCookie(fid: String, cookie: String): Pair<DownloadLink, String> =
+        withContext(Dispatchers.IO) {
+            var activeCookie = cookie
+            var lastError: Exception? = null
+            repeat(2) { attempt ->
+                try {
+                    val link = requestDownloadLinkOnce(fid, activeCookie)
+                    return@withContext link to activeCookie
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt == 0) {
+                        val refreshed = refreshSession(activeCookie)
+                        if (!refreshed.isNullOrBlank()) {
+                            activeCookie = refreshed
+                            return@repeat
+                        }
+                    }
+                    throw e
+                }
+            }
+            throw lastError ?: QuarkApiException("获取下载链接失败")
+        }
+
+    private fun requestDownloadLinkOnce(fid: String, cookie: String): DownloadLink {
         val body = JSONObject().put("fids", JSONArray().put(fid)).toString()
-        val request = postJson(QuarkConstants.DOWNLOAD_URL, cookie, body)
+        val request = Request.Builder()
+            .url(QuarkConstants.DOWNLOAD_URL)
+            .header("Cookie", cookie)
+            .header("User-Agent", QuarkConstants.API_USER_AGENT)
+            .header("Origin", "https://pan.quark.cn")
+            .header("Referer", QuarkConstants.DOWNLOAD_REFERER)
+            .header("Content-Type", "application/json;charset=UTF-8")
+            .post(body.toRequestBody(jsonMediaType))
+            .build()
         val response = client.newCall(request).execute()
         val bodyStr = response.use {
             mergeCookieFromResponse(request, it)
@@ -400,10 +437,12 @@ class QuarkApi(
         val array = json.optJSONArray("data") ?: throw QuarkApiException("响应缺少 data")
         if (array.length() == 0) throw QuarkApiException("未返回下载链接")
         val item = array.optJSONObject(0) ?: throw QuarkApiException("未返回下载链接")
-        DownloadLink(
-            fid = item.optString("fid"),
+        val url = item.optString("download_url").ifBlank { item.optString("backup_url") }
+        if (url.isBlank()) throw QuarkApiException("服务端未返回有效直链")
+        return DownloadLink(
+            fid = item.optString("fid").ifBlank { fid },
             filename = item.optString("file_name").ifEmpty { item.optString("filename") },
-            downloadUrl = item.optString("download_url"),
+            downloadUrl = url,
             size = item.optLong("size")
         )
     }

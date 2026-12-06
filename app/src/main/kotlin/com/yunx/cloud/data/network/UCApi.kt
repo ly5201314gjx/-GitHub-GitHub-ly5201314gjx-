@@ -363,31 +363,52 @@ class UCApi(
             .put("stoken", stoken)
             .put("fids_token", JSONArray().put(fidToken))
             .toString()
-        val request = postJson(UCConstants.DOWNLOAD_URL, cookie, body)
+        val request = Request.Builder()
+            .url(UCConstants.DOWNLOAD_URL)
+            .header("Cookie", cookie)
+            .header("User-Agent", UCConstants.USER_AGENT)
+            .header("Origin", UCConstants.WEB_ORIGIN)
+            .header("Referer", UCConstants.DOWNLOAD_REFERER)
+            .header("Content-Type", "application/json;charset=UTF-8")
+            .post(body.toRequestBody(jsonMediaType))
+            .build()
         val response = client.newCall(request).execute()
         val bodyStr = response.use {
+            mergeCookieFromResponse(request, it)
             it.body?.string() ?: throw QuarkApiException("获取下载链接失败：响应为空")
         }
         val json = runCatching { JSONObject(bodyStr) }.getOrElse {
             throw QuarkApiException("响应解析失败")
         }
-        if (json.optInt("status") != 200) {
-            throw QuarkApiException(json.optString("message").ifBlank { "获取下载链接失败" })
+        if (json.optInt("status") != 200 && json.optInt("code") != 0) {
+            throw QuarkApiException(json.optString("message").ifBlank { "获取下载链接失败" }, json.optInt("code"))
         }
         val item = json.optJSONArray("data")?.optJSONObject(0)
             ?: throw QuarkApiException("未返回下载链接")
+        val url = item.optString("download_url").ifBlank { item.optString("backup_url") }
+        if (url.isBlank()) throw QuarkApiException("服务端未返回有效直链")
         DownloadLink(
-            fid = item.optString("fid"),
+            fid = item.optString("fid").ifBlank { fid },
             filename = item.optString("file_name").ifEmpty { item.optString("filename") },
-            downloadUrl = item.optString("download_url"),
+            downloadUrl = url,
             size = item.optLong("size")
         )
     }
-suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withContext(Dispatchers.IO) {
+
+    suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withContext(Dispatchers.IO) {
         val body = JSONObject().put("fids", JSONArray().put(fid)).toString()
-        val request = postJson(UCConstants.DOWNLOAD_URL, cookie, body)
+        val request = Request.Builder()
+            .url(UCConstants.DOWNLOAD_URL)
+            .header("Cookie", cookie)
+            .header("User-Agent", UCConstants.USER_AGENT)
+            .header("Origin", UCConstants.WEB_ORIGIN)
+            .header("Referer", UCConstants.DOWNLOAD_REFERER)
+            .header("Content-Type", "application/json;charset=UTF-8")
+            .post(body.toRequestBody(jsonMediaType))
+            .build()
         val response = client.newCall(request).execute()
         val bodyStr = response.use {
+            mergeCookieFromResponse(request, it)
             it.body?.string() ?: throw QuarkApiException("获取下载链接失败：响应为空")
         }
         val json = runCatching { JSONObject(bodyStr) }.getOrElse {
@@ -402,10 +423,12 @@ suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withCo
         val array = json.optJSONArray("data") ?: throw QuarkApiException("响应缺少 data")
         if (array.length() == 0) throw QuarkApiException("未返回下载链接")
         val item = array.optJSONObject(0) ?: throw QuarkApiException("未返回下载链接")
+        val url = item.optString("download_url").ifBlank { item.optString("backup_url") }
+        if (url.isBlank()) throw QuarkApiException("服务端未返回有效直链")
         DownloadLink(
-            fid = item.optString("fid"),
+            fid = item.optString("fid").ifBlank { fid },
             filename = item.optString("file_name").ifEmpty { item.optString("filename") },
-            downloadUrl = item.optString("download_url"),
+            downloadUrl = url,
             size = item.optLong("size")
         )
     }
@@ -448,6 +471,7 @@ suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withCo
             .build()
         val response = client.newCall(request).execute()
         val bodyStr = response.use {
+            mergeCookieFromResponse(request, it)
             it.body?.string() ?: throw QuarkApiException("获取下载链接失败：响应为空")
         }
         val json = runCatching { JSONObject(bodyStr) }.getOrElse {
@@ -462,10 +486,12 @@ suspend fun getDownloadLink(fid: String, cookie: String): DownloadLink? = withCo
         val array = json.optJSONArray("data") ?: throw QuarkApiException("响应缺少 data")
         if (array.length() == 0) throw QuarkApiException("未返回下载链接")
         val item = array.optJSONObject(0) ?: throw QuarkApiException("未返回下载链接")
+        val url = item.optString("download_url").ifBlank { item.optString("backup_url") }
+        if (url.isBlank()) throw QuarkApiException("服务端未返回有效直链")
         DownloadLink(
-            fid = item.optString("fid"),
+            fid = item.optString("fid").ifBlank { fid },
             filename = item.optString("file_name").ifEmpty { item.optString("filename") },
-            downloadUrl = item.optString("download_url"),
+            downloadUrl = url,
             size = item.optLong("size")
         )
     }

@@ -433,9 +433,11 @@ class C139Api(
         val req = JSONObject().put("fileId", fileId)
         val resp = cloudPost(C139Constants.DOWNLOAD_URL, req.toString(), authorization)
         checkCloud(resp, "获取下载链接失败")
-        val data = resp.optJSONObject("data") ?: return@withContext null
+        val data = resp.optJSONObject("data") ?: throw IllegalStateException("未返回下载数据")
         val url = data.optString("url")
-        if (url.isBlank()) return@withContext null
+            .ifBlank { data.optString("redrUrl") }
+            .ifBlank { data.optString("downloadUrl") }
+        if (url.isBlank()) throw IllegalStateException("服务端未返回有效直链")
         DownloadLink(
             fid = fileId,
             // getDownloadUrl 响应不含 name（§4.6 仅 url/expiration/size）；文件名由调用方用列表 name 填充
